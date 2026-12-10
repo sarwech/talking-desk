@@ -13,6 +13,7 @@
     "check": "astro check",
     "start": "node server.mjs",
     "test": "vitest run",
+    "setup": "node scripts/talk/run.mjs scripts/setup/setup.ts",
     "setup:agent": "node scripts/setup-agent.mjs",
     "eval:guardrails": "node scripts/eval-guardrails.mjs"
   },

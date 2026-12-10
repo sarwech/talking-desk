@@ -33,3 +33,8 @@ scripts/office/models/
 # your face's working copy and the face scripts' cache
 scripts/face/source.jpg
 scripts/face/.cache/
+
+# the setup command's private Python, models and working files
+scripts/setup/.venv/
+scripts/setup/.models/
+scripts/setup/.state/
