@@ -2113,10 +2113,11 @@ html:has(.office[data-open]) .topbar {
     padding: 0.55rem 0.8rem 0.55rem 0.55rem;
     text-align: left;
   }
-  /* Without a cover the name has the card to itself. */
+  /* Without a cover the name has the card to itself (as wide as the name: the card sits inside
+     its narrow book, so an auto width would shrink it to a strip). */
   .book-card:not(:has(.book-cover)) {
     grid-template-columns: minmax(0, 1fr);
-    width: auto;
+    width: max-content;
     max-width: min(15.5rem, calc(100vw - 1.5rem));
     padding: 0.55rem 0.85rem;
     white-space: nowrap;

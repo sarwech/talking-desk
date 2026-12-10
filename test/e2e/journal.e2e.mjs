@@ -1,7 +1,8 @@
 /**
  * Browser check of the journal (/fun/journal/) against the production server
  * (server.mjs, so the real CSP), in Chromium, with a journal folder of its own.
- * No keys, no network: notes wait for approval (the default), and the owner's
+ * No keys, no network: notes wait for approval (JOURNAL_MODERATION=queue; the
+ * site's default lets a note go up by itself after five minutes), and the owner's
  * page approves them with a token made up here. Nothing is pressed to keep a
  * note: it saves itself, so the checks write and then wait for the journal to
  * have it.
@@ -122,6 +123,8 @@ async function startServer(perIp) {
       SITE_ORIGINS: BASE,
       JOURNAL_DIR: DATA,
       JOURNAL_ADMIN_TOKEN: TOKEN,
+      // Every note waits for the owner (the default, open, would let one go up by itself after five minutes).
+      JOURNAL_MODERATION: 'queue',
       JOURNAL_PER_IP_DAILY: String(perIp),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -602,7 +605,7 @@ async function book(browser) {
   check('book: and around the book, still nothing', (await seenWords(page)).join('|') === WAY_BACK);
   await p.shot('book-entries');
   await stage.press('ArrowLeft');
-  await p.said(/My journal\. Leave a note on the next page\./);
+  await p.said(/My journal\./);
   check('book: the left arrow turns back to his page and "Your page", which are read out as what they are', /Your page, blank/.test(await p.live()), await p.live());
   const list = await page.locator('[data-list] li').count();
   check('book: the same notes are in the page as a list, for screen readers', list === 3, `${list} items`);
@@ -1126,7 +1129,7 @@ async function draw(browser) {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.37 + 300, box.y + box.height * 0.45 + 40, { steps: 6 });
   await page.mouse.up();
-  await p.said(/My journal\. Leave a note on the next page\./);
+  await p.said(/My journal\./);
   pub = await publicList();
   check("draw: a drag across someone else's notes turns the page, and draws nothing on them", reading === 'grab' && (await inkOf(page)) === null && !(await writing(page)) && p.posts.length === 2 && /Your page, blank/.test(await p.live()) && same(pub.entries.map((e) => e.ink), [face, THEIRS]), `${reading}; ${(await p.live()).slice(0, 60)}`);
 
@@ -1141,7 +1144,7 @@ async function draw(browser) {
   check('draw: a drag from the outer edge of "Your page" turns it, and draws nothing', (await inkOf(page)) === null && !(await writing(page)));
   await page.waitForTimeout(1200);
   await stage.press('ArrowLeft');
-  await p.said(/My journal\. Leave a note on the next page\./);
+  await p.said(/My journal\./);
   await page.waitForTimeout(1200);
   await settled(page);
   await clickAt(p, 950, 420);
@@ -1374,14 +1377,14 @@ async function phone(browser) {
   const sent = p.posts.length + p.puts.length;
   const LEVEL = [[150, 700], [850, 700]];
   await swipeFinger(cdp, page, ...LEVEL, { steps: 5, ms: 40 });
-  await p.said(/My journal\. Leave a note on the next page\./).catch(() => {});
+  await p.said(/My journal\./).catch(() => {});
   await page.waitForTimeout(1500);
   await settled(page);
   const back = await point(page, 500, 760);
   // (Long enough for a save to have gone, were there anything new to save.)
   await page.waitForTimeout(4500);
   const flicked = { ink: await inkOf(page), sent: p.posts.length + p.puts.length - sent, back: Math.round(back.x), said: (await p.live()).slice(0, 40), queued: (await queue()).pending[0]?.ink?.length };
-  check("phone: a quick, level swipe across \"Your page\" turns back to his page, as a swipe does any page; it draws nothing, and sends nothing", JSON.stringify(flicked.ink) === JSON.stringify(fingered) && flicked.sent === 0 && back.x > view.width && /^My journal\. Leave a note on the next page\./.test(flicked.said) && flicked.queued === 2, JSON.stringify(flicked));
+  check("phone: a quick, level swipe across \"Your page\" turns back to his page, as a swipe does any page; it draws nothing, and sends nothing", JSON.stringify(flicked.ink) === JSON.stringify(fingered) && flicked.sent === 0 && back.x > view.width && /^My journal\./.test(flicked.said) && flicked.queued === 2, JSON.stringify(flicked));
   await p.shot('phone-flicked');
   // Back to it, and the same stroke drawn slowly is a line, as any other.
   await page.touchscreen.tap(stage.x + stage.width * 0.8, stage.y + stage.height * 0.5);

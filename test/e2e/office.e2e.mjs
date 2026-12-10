@@ -47,9 +47,16 @@
  *   pages  /about/, /fun/, /fun/loops/ and /fun/podcasts/ still work, with no links
  *          hanging in the top bar
  *
+ * What the template doesn't ship is checked only where the build has it: his face's frames
+ * (public/face/, public/face-evening/), the ready-made answers (public/talk/answers/) and their video
+ * face (their clips and public/avatar/idle-*.mp4), the book covers (public/office/books/), his portrait
+ * (public/me.jpg), and the archive (only there when the persona has posts). Without one, each check
+ * of it (or the part of a check about it) says SKIP and why; everything else is checked as ever.
+ *
  * Exits non-zero if any check fails.
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -100,10 +107,45 @@ const NARROW = new Set(['iphone-13', 'phone-360', 'ipad-portrait']);
 
 const results = [];
 let failed = 0;
+let skipped = 0;
 function check(name, ok, detail = '') {
   results.push({ name, ok: !!ok, detail });
   if (!ok) failed++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+}
+/** A check that can't be made with this build, and why. */
+function skip(name, why) {
+  skipped++;
+  console.log(`SKIP  ${name}  (${why})`);
+}
+
+/** What this build has of what the template doesn't ship (found out once the server is up: see the end). */
+const HAVE = { face: false, faceEvening: false, answers: false, video: false, covers: false, portrait: false, archive: false };
+const WHY = {
+  face: "no frame atlas in this build (public/face/): his face is the photograph's",
+  faceEvening: 'no evening frame atlas in this build (public/face-evening/, beside public/face/)',
+  answers: 'no answers made ahead of time in this build (public/talk/answers/): the prompt bar offers no question',
+  video: "no video face for the ready-made answers in this build (each answer's clips, public/avatar/idle-*.mp4, and his face's frames)",
+  covers: "no book covers in this build (public/office/books/, named by each book's cover in site.yaml)",
+  portrait: 'no portrait in this build (public/me.jpg)',
+  archive: 'no archive in this build: the persona has no posts',
+};
+/** `ok` as it is, or the answer of the function it is (called only when the check is made). */
+const value = (ok) => (typeof ok === 'function' ? ok() : ok);
+/** A check of something this build may not have (`what`, a key of HAVE): made where it has it, skipped where not. */
+function needs(what, name, ok, detail = '') {
+  if (HAVE[what]) check(name, value(ok), detail);
+  else skip(name, WHY[what]);
+}
+/**
+ * A check part of which is about something this build may not have (`what`): where it has it, the check as
+ * ever (`full`: [name, ok]); where not, the rest of it (`rest`: [name, ok]) is checked, and the part about
+ * that (`part`, its name) says SKIP.
+ */
+function partly(what, full, rest, part, detail = '') {
+  if (HAVE[what]) return check(full[0], value(full[1]), detail);
+  check(rest[0], value(rest[1]), detail);
+  skip(part, WHY[what]);
 }
 
 // ── Server ───────────────────────────────────────────────────────────────────
@@ -273,8 +315,8 @@ async function open(browser, size, { clock = DAY, prompts = 10, used = false, li
     async goto(pathname = '/') {
       await page.goto(`${BASE}${pathname}`, { waitUntil: 'load' });
     },
-    /** His face has taken its place on the picture. */
-    faceLive: () => page.waitForSelector('.office-face .face[data-face="atlas"] canvas', { timeout: 20_000 }),
+    /** His face has taken its place on the picture (without his face's frames: the page has settled). */
+    faceLive: () => (HAVE.face ? page.waitForSelector('.office-face .face[data-face="atlas"] canvas', { timeout: 20_000 }) : page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {})),
     cell: () => page.evaluate(() => document.querySelector('.office-face canvas')?.dataset.cell ?? ''),
     phase: () => stage.getAttribute('data-phase'),
     waitPhase: (phase, timeout = 15_000) => page.waitForSelector(`[data-stage][data-phase="${phase}"]`, { state: 'attached', timeout }),
@@ -330,16 +372,21 @@ const round = (n) => Math.round(n * 10) / 10;
 
 // ── Scenarios ────────────────────────────────────────────────────────────────
 
-/** The answers made ahead of time, as the site ships them: the questions are the only way to ask. */
-const ANSWERS = JSON.parse(await readFile(new URL('../../public/talk/answers/index.json', import.meta.url), 'utf8')).answers;
+/** The answers made ahead of time, as the site ships them: the questions are the only way to ask (none: this build has none). */
+const ANSWERS_INDEX = new URL('../../public/talk/answers/index.json', import.meta.url);
+const ANSWERS = existsSync(ANSWERS_INDEX) ? JSON.parse(await readFile(ANSWERS_INDEX, 'utf8')).answers : null;
 /** Each question's answer's first sentence, as its file says it. */
 const FIRST = Object.fromEntries(
   await Promise.all(
-    Object.entries(ANSWERS).map(async ([slug, a]) => [a.q, JSON.parse((await readFile(new URL(`../../public/talk/answers/${slug}.ndjson`, import.meta.url), 'utf8')).split('\n')[0]).text]),
+    Object.entries(ANSWERS ?? {}).map(async ([slug, a]) => [a.q, JSON.parse((await readFile(new URL(`../../public/talk/answers/${slug}.ndjson`, import.meta.url), 'utf8')).split('\n')[0]).text]),
   ),
 );
 
 async function answers(browser) {
+  if (!HAVE.answers) {
+    for (const tag of ['answers laptop-1440', 'answers iphone-13', 'answers menu', 'answers url', 'answers exits', 'answers landscape']) skip(`${tag}: every check of it`, WHY.answers);
+    return;
+  }
   const qs = Object.values(ANSWERS).map((a) => a.q);
   for (const size of ['laptop-1440', 'iphone-13']) {
     const tag = `answers ${size}`;
@@ -362,23 +409,25 @@ async function answers(browser) {
     await page.locator('.office-box .office-chip').first().click();
     await p.waitPhase('live');
     await page.waitForFunction((t) => document.querySelector('.talk-msg-ai')?.textContent.startsWith(t), FIRST[qs[0]], { timeout: 15_000 });
-    // The video face (its clips made with the answers): up for the whole conversation, the frame atlas out of sight
-    // (once it has faded, in a third of a second).
-    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.office-face')).opacity) < 0.05, null, { timeout: 3000 }).catch(() => {});
-    const video = await page.evaluate(() => ({
-      on: document.querySelector('[data-stage]').hasAttribute('data-face-video'),
-      loop: document.querySelector('.office-video-idle')?.currentSrc.replace(location.origin, ''),
-      atlas: getComputedStyle(document.querySelector('.office-face')).opacity,
-    }));
-    await page.waitForSelector('.office-video-clip[data-on]', { state: 'attached', timeout: 10_000 });
-    check(`${tag}: his face is the video face, the clip with each sentence over its listening loop`, video.on && video.loop === '/avatar/idle-day.mp4' && Number(video.atlas) < 0.05, JSON.stringify(video));
-        // The recording may open with a breath of silence: his face, over the next two seconds.
+    if (HAVE.video) {
+      // The video face (its clips made with the answers): up for the whole conversation, the frame atlas out of sight
+      // (once it has faded, in a third of a second).
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.office-face')).opacity) < 0.05, null, { timeout: 3000 }).catch(() => {});
+      const video = await page.evaluate(() => ({
+        on: document.querySelector('[data-stage]').hasAttribute('data-face-video'),
+        loop: document.querySelector('.office-video-idle')?.currentSrc.replace(location.origin, ''),
+        atlas: getComputedStyle(document.querySelector('.office-face')).opacity,
+      }));
+      await page.waitForSelector('.office-video-clip[data-on]', { state: 'attached', timeout: 10_000 });
+      check(`${tag}: his face is the video face, the clip with each sentence over its listening loop`, video.on && video.loop === '/avatar/idle-day.mp4' && Number(video.atlas) < 0.05, JSON.stringify(video));
+    } else skip(`${tag}: his face is the video face, the clip with each sentence over its listening loop`, WHY.video);
+    // The recording may open with a breath of silence: his face, over the next two seconds.
     const poses = [];
     for (let i = 0; i < 20; i++) {
       poses.push(await p.cell());
       await page.waitForTimeout(100);
     }
-    check(`${tag}: its answer plays, from a talking pose`, poses.some((c) => ['-8,0', '0,0', '8,0'].includes(c)), [...new Set(poses)].join(' '));
+    needs('face', `${tag}: its answer plays, from a talking pose`, poses.some((c) => ['-8,0', '0,0', '8,0'].includes(c)), [...new Set(poses)].join(' '));
     const chat = await page.evaluate(() => ({
       log: [...document.querySelectorAll('.talk-msg')].map((m) => m.textContent.trim()),
       chips: [...document.querySelectorAll('[data-talk-chips] .office-chip')].filter((c) => c.getClientRects().length).length,
@@ -421,7 +470,13 @@ async function answers(browser) {
     const files = p.requests.filter((r) => r.startsWith('/talk/answers/') && r.includes('.ndjson'));
     const clips = p.requests.filter((r) => r.startsWith('/talk/answers/clips/'));
     const sentences = ANSWERS[Object.keys(ANSWERS)[0]].sentences + ANSWERS[Object.keys(ANSWERS).at(-1)].sentences;
-    check(`${tag}: nothing asked of the talk API; the answers and their clips (the day's) come from their files`, api.length === 0 && p.talk.modes.length === 0 && files.length === 2 && clips.length === sentences && clips.every((c) => c.includes('-day.mp4')), `api: ${api.join()} files: ${files.join()} clips: ${clips.length}/${sentences}`);
+    partly(
+      'video',
+      [`${tag}: nothing asked of the talk API; the answers and their clips (the day's) come from their files`, api.length === 0 && p.talk.modes.length === 0 && files.length === 2 && clips.length === sentences && clips.every((c) => c.includes('-day.mp4'))],
+      [`${tag}: nothing asked of the talk API; the answers come from their files`, api.length === 0 && p.talk.modes.length === 0 && files.length === 2],
+      `${tag}: and their clips (the day's) come from theirs`,
+      `api: ${api.join()} files: ${files.join()} clips: ${clips.length}/${sentences}`,
+    );
     if (NARROW.has(size)) {
       // No End on a phone: a tap off the chat (on his face) puts it away, and the desk is back.
       const pane = await page.locator('[data-talk-live]').boundingBox();
@@ -586,6 +641,8 @@ async function idle(browser) {
 
     const info = await page.evaluate(() => {
       const r = (el) => {
+        // (No canvas when there are no frames of his face.)
+        if (!el) return null;
         const b = el.getBoundingClientRect();
         return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height };
       };
@@ -616,8 +673,8 @@ async function idle(browser) {
         plate: r(document.querySelector('[data-plate]')),
         face: r(document.querySelector('.office-face')),
         canvas: r(document.querySelector('.office-face canvas')),
-        canvasTransform: document.querySelector('.office-face canvas').style.transform,
-        fit: document.querySelector('.office-face .face').dataset.fit,
+        canvasTransform: document.querySelector('.office-face canvas')?.style.transform,
+        fit: document.querySelector('.office-face .face')?.dataset.fit,
         line: r(document.querySelector('.office-line')),
         // Under the headline: one slim prompt box, and no other words.
         prompt: r(document.querySelector('.office-box')),
@@ -675,9 +732,9 @@ async function idle(browser) {
     // No name plate: the laptop leads to About (a dot on its screen, or its chip in the row).
     check(`${tag}: no name plate; the laptop leads to About`, !info.nameplate && info.laptop.href === '/about/' && info.laptop.about && (NARROW.has(size) ? info.laptop.chip : !!info.laptop.dot && inWindow(info.laptop.dot)), JSON.stringify(info.laptop));
     // His face: the canvas lies exactly on its square of the picture.
-    const dx = Math.abs(info.canvas.left - info.face.left) + Math.abs(info.canvas.top - info.face.top) + Math.abs(info.canvas.width - info.face.width) + Math.abs(info.canvas.height - info.face.height);
+    const dx = info.canvas ? Math.abs(info.canvas.left - info.face.left) + Math.abs(info.canvas.top - info.face.top) + Math.abs(info.canvas.width - info.face.width) + Math.abs(info.canvas.height - info.face.height) : NaN;
     const expected = { left: info.plate.left + 0.4531 * info.plate.width, top: info.plate.top + 0.1389 * info.plate.height, side: 0.2292 * info.plate.width };
-    check(`${tag}: his face lies exactly on its square of the picture, untransformed`, dx < 0.5 && info.fit === 'picture' && info.canvasTransform === '' && Math.abs(info.face.left - expected.left) < 1 && Math.abs(info.face.top - expected.top) < 1 && Math.abs(info.face.width - expected.side) < 1, `canvas off by ${round(dx)} px; square at ${round(info.face.left)},${round(info.face.top)} side ${round(info.face.width)}`);
+    needs('face', `${tag}: his face lies exactly on its square of the picture, untransformed`, dx < 0.5 && info.fit === 'picture' && info.canvasTransform === '' && Math.abs(info.face.left - expected.left) < 1 && Math.abs(info.face.top - expected.top) < 1 && Math.abs(info.face.width - expected.side) < 1, `canvas off by ${round(dx)} px; square at ${round(info.face.left)},${round(info.face.top)} side ${round(info.face.width)}`);
 
     // His hair: its left edge is about a quarter into his face's square, its top a fifth down.
     const hairLeft = info.face.left + info.face.width * 0.24;
@@ -705,7 +762,14 @@ async function idle(browser) {
     // background), so the candidate is the headline. What matters is that neither waits for anything:
     // the photograph is asked for at once (its preload sits beside the tiny theme script in the head),
     // and his face's frames only after the page has loaded.
-    check(`${tag}: the photograph is asked for with the first script, and his face only once the page has loaded`, info.photoAt[0] >= 0 && info.photoAt[0] <= info.firstScript + 10 && info.faceAt > info.loaded, `photograph at ${info.photoAt[0]} ms, first script ${info.firstScript} ms, loaded ${info.loaded} ms, face ${info.faceAt} ms`);
+    const photoFirst = info.photoAt[0] >= 0 && info.photoAt[0] <= info.firstScript + 10;
+    partly(
+      'face',
+      [`${tag}: the photograph is asked for with the first script, and his face only once the page has loaded`, photoFirst && info.faceAt > info.loaded],
+      [`${tag}: the photograph is asked for with the first script`, photoFirst],
+      `${tag}: and his face only once the page has loaded`,
+      `photograph at ${info.photoAt[0]} ms, first script ${info.firstScript} ms, loaded ${info.loaded} ms, face ${info.faceAt} ms`,
+    );
     check(`${tag}: the largest paint is the headline, on the first paint`, info.lcp?.tag === 'H1' && info.lcp.at <= info.fcp + 50, `${JSON.stringify(info.lcp)}, first paint ${info.fcp} ms`);
     console.log(`      largest contentful paint: <${info.lcp?.tag.toLowerCase()}> at ${info.lcp?.at} ms; photograph ${info.src} ${(info.transfer / 1024).toFixed(0)} KB, in by ${info.photoAt[1]} ms`);
     await p.shot(`idle-${size}`);
@@ -814,7 +878,7 @@ async function light(browser) {
     const s = await p.stage.evaluate((el) => ({ light: el.dataset.light ?? 'day', time: el.dataset.time ?? 'day' }));
     check(`${tag}: at 13:00 the page shows the day picture`, s.light === 'day' && s.time === 'day', JSON.stringify(s));
     check(`${tag}: the evening picture is not fetched`, !p.requests.some((r) => /desk-evening/.test(r)), p.requests.filter((r) => /desk-evening/.test(r)).join());
-    check(`${tag}: his face is the day one`, p.requests.some((r) => r.startsWith('/face/manifest.json')) && !p.requests.some((r) => r.startsWith('/face-evening/')));
+    needs('face', `${tag}: his face is the day one`, p.requests.some((r) => r.startsWith('/face/manifest.json')) && !p.requests.some((r) => r.startsWith('/face-evening/')));
     await p.clean(tag);
     await p.close();
   }
@@ -832,7 +896,7 @@ async function light(browser) {
       return { src: img.currentSrc.replace(location.origin, ''), opacity: getComputedStyle(img).opacity, face: getComputedStyle(document.querySelector('.office-face')).opacity, bar: document.querySelector('[data-stage]').dataset.time };
     });
     check(`${tag}: the evening picture has faded in over the day one`, /^\/office\/desk-evening-\d+\.avif\?v=/.test(info.src) && info.opacity === '1', JSON.stringify(info));
-    check(`${tag}: his face is the evening one, shown with it`, p.requests.some((r) => r.startsWith('/face-evening/manifest.json')) && !p.requests.some((r) => r.startsWith('/face/manifest.json')) && info.face === '1', `face opacity ${info.face}`);
+    needs('faceEvening', `${tag}: his face is the evening one, shown with it`, p.requests.some((r) => r.startsWith('/face-evening/manifest.json')) && !p.requests.some((r) => r.startsWith('/face/manifest.json')) && info.face === '1', `face opacity ${info.face}`);
     await p.shot(`evening-${size}`);
     await p.clean(tag);
     await p.close();
@@ -873,7 +937,7 @@ async function lamp(browser) {
       };
     });
     check(`${tag}: the evening picture has come in, and the words have turned cream`, /^\/office\/desk-evening-\d+\.avif\?v=/.test(evening.src) && evening.opacity === '1' && evening.pressed === 'true' && evening.ink === 'rgb(255, 241, 214)', JSON.stringify(evening));
-    check(`${tag}: his face is back, in the evening's frames`, evening.face === '1' && evening.canvas && p.requests.some((r) => r.startsWith('/face-evening/manifest.json')), `face opacity ${evening.face}`);
+    needs('faceEvening', `${tag}: his face is back, in the evening's frames`, evening.face === '1' && evening.canvas && p.requests.some((r) => r.startsWith('/face-evening/manifest.json')), `face opacity ${evening.face}`);
     await p.shot('lamp-evening');
     // And back.
     await lamp.click();
@@ -886,7 +950,13 @@ async function lamp(browser) {
       canvases: document.querySelectorAll('.office-face canvas').length,
       pressed: document.querySelector('[data-lamp]').getAttribute('aria-pressed'),
     }));
-    check(`${tag}: pressing it again brings the day back, with one face on the picture`, day.light === 'day' && day.opacity === '0' && day.face === '1' && day.canvases === 1 && day.pressed === 'false', JSON.stringify(day));
+    partly(
+      'face',
+      [`${tag}: pressing it again brings the day back, with one face on the picture`, day.light === 'day' && day.opacity === '0' && day.face === '1' && day.canvases === 1 && day.pressed === 'false'],
+      [`${tag}: pressing it again brings the day back`, day.light === 'day' && day.opacity === '0' && day.face === '1' && day.pressed === 'false'],
+      `${tag}: with one face on the picture`,
+      JSON.stringify(day),
+    );
     // He still talks after the change, in the light the page is in.
     await page.locator('#talk-prompt').fill('What are you building at the moment?');
     await page.locator('#talk-prompt').press('Enter');
@@ -908,7 +978,13 @@ async function lamp(browser) {
     await page.waitForFunction(() => document.querySelector('[data-stage]').dataset.time !== 'evening' && !document.querySelector('[data-stage]').hasAttribute('data-face'), null, { timeout: 15_000 });
     await page.waitForTimeout(1500);
     const day = await page.evaluate(() => ({ light: document.querySelector('[data-stage]').dataset.light, opacity: getComputedStyle(document.querySelector('[data-evening] img')).opacity, face: getComputedStyle(document.querySelector('.office-face')).opacity }));
-    check(`${tag}: at 21:30 the lamp is on, and pressing it brings the day`, pressed === 'true' && day.light === 'day' && day.opacity === '0' && day.face === '1' && p.requests.some((r) => r.startsWith('/face/manifest.json')), `pressed ${pressed}; ${JSON.stringify(day)}`);
+    partly(
+      'face',
+      [`${tag}: at 21:30 the lamp is on, and pressing it brings the day`, pressed === 'true' && day.light === 'day' && day.opacity === '0' && day.face === '1' && p.requests.some((r) => r.startsWith('/face/manifest.json'))],
+      [`${tag}: at 21:30 the lamp is on, and pressing it brings the day`, pressed === 'true' && day.light === 'day' && day.opacity === '0' && day.face === '1'],
+      `${tag}: and his face in the day's frames`,
+      `pressed ${pressed}; ${JSON.stringify(day)}`,
+    );
     await p.clean(tag);
     await p.close();
   }
@@ -942,32 +1018,36 @@ async function face(browser) {
     const { page } = p;
     await p.goto('/');
     await p.faceLive();
-    await page.waitForFunction(() => /fine/.test(document.querySelector('.office-face canvas').dataset.tiers ?? ''), null, { timeout: 30_000 });
-    const seen = {};
-    for (const [name, x, y] of [
-      ['left', 2, 344],
-      ['right', 1438, 344],
-      ['up', 815, 2],
-      ['down', 815, 858],
-      ['up-left', 2, 2],
-      ['down-right', 1438, 858],
-    ]) {
-      await page.mouse.move(x, y, { steps: 5 });
-      await page.waitForTimeout(1000);
-      seen[name] = await p.cell();
+    if (HAVE.face) {
+      await page.waitForFunction(() => /fine/.test(document.querySelector('.office-face canvas').dataset.tiers ?? ''), null, { timeout: 30_000 });
+      const seen = {};
+      for (const [name, x, y] of [
+        ['left', 2, 344],
+        ['right', 1438, 344],
+        ['up', 815, 2],
+        ['down', 815, 858],
+        ['up-left', 2, 2],
+        ['down-right', 1438, 858],
+      ]) {
+        await page.mouse.move(x, y, { steps: 5 });
+        await page.waitForTimeout(1000);
+        seen[name] = await p.cell();
+      }
+      check(`${tag}: it follows the pointer, and looks no further than 12 by 8 degrees`, seen.left === '-12,0' && seen.right === '12,0' && seen.up === '0,8' && seen.down === '0,-8' && seen['up-left'] === '-12,8' && seen['down-right'] === '12,-8', JSON.stringify(seen));
+      // Looking down (pitch -8) the frame is drawn 10 frame pixels lower (1.25 a degree), so its top rows are left clear for the photograph.
+      const strip = await page.evaluate(() => {
+        const c = document.querySelector('.office-face canvas');
+        const ctx = c.getContext('2d');
+        const alpha = (y) => ctx.getImageData(Math.floor(c.width / 2), y, 1, 1).data[3];
+        return { cell: c.dataset.cell, top: alpha(1), below: alpha(Math.round(c.height * 0.03)), bottom: alpha(c.height - 2), transform: c.style.transform };
+      });
+      check(`${tag}: a pose is drawn back to hold his shoulders still, leaving the bare strip clear`, strip.cell === '12,-8' && strip.top === 0 && strip.below === 255 && strip.bottom === 255 && strip.transform === '', JSON.stringify(strip));
+      // Only the poses it may show were downloaded: 35 of the 117 (the neutral one is its own file).
+      const poses = [...new Set(p.requests.filter((r) => r.startsWith('/face/gaze/')).map((r) => /y(-?\d+)_p(-?\d+)/.exec(r).slice(1, 3).map(Number).join()))];
+      check(`${tag}: it downloads only the poses within that limit`, poses.length === 34 && poses.every((c) => Math.abs(c.split(',')[0]) <= 12 && Math.abs(c.split(',')[1]) <= 8), `${poses.length} poses`);
+    } else {
+      for (const name of ['it follows the pointer, and looks no further than 12 by 8 degrees', 'a pose is drawn back to hold his shoulders still, leaving the bare strip clear', 'it downloads only the poses within that limit']) skip(`${tag}: ${name}`, WHY.face);
     }
-    check(`${tag}: it follows the pointer, and looks no further than 12 by 8 degrees`, seen.left === '-12,0' && seen.right === '12,0' && seen.up === '0,8' && seen.down === '0,-8' && seen['up-left'] === '-12,8' && seen['down-right'] === '12,-8', JSON.stringify(seen));
-    // Looking down (pitch -8) the frame is drawn 10 frame pixels lower (1.25 a degree), so its top rows are left clear for the photograph.
-    const strip = await page.evaluate(() => {
-      const c = document.querySelector('.office-face canvas');
-      const ctx = c.getContext('2d');
-      const alpha = (y) => ctx.getImageData(Math.floor(c.width / 2), y, 1, 1).data[3];
-      return { cell: c.dataset.cell, top: alpha(1), below: alpha(Math.round(c.height * 0.03)), bottom: alpha(c.height - 2), transform: c.style.transform };
-    });
-    check(`${tag}: a pose is drawn back to hold his shoulders still, leaving the bare strip clear`, strip.cell === '12,-8' && strip.top === 0 && strip.below === 255 && strip.bottom === 255 && strip.transform === '', JSON.stringify(strip));
-    // Only the poses it may show were downloaded: 35 of the 117 (the neutral one is its own file).
-    const poses = [...new Set(p.requests.filter((r) => r.startsWith('/face/gaze/')).map((r) => /y(-?\d+)_p(-?\d+)/.exec(r).slice(1, 3).map(Number).join()))];
-    check(`${tag}: it downloads only the poses within that limit`, poses.length === 34 && poses.every((c) => Math.abs(c.split(',')[0]) <= 12 && Math.abs(c.split(',')[1]) <= 8), `${poses.length} poses`);
     const mask = await page.evaluate(() => getComputedStyle(document.querySelector('.office-face')).maskImage);
     check(`${tag}: what is taken from the frames is cut out by the outline mask`, /^url\("data:image\/svg\+xml,/.test(mask) && /polygon/.test(decodeURIComponent(mask)), mask.slice(0, 60));
     // His head, neck and collar come from the same frame; his shoulders and the wall are the photograph's own.
@@ -1011,7 +1091,7 @@ async function face(browser) {
       await page.waitForTimeout(700);
       cells.add(await p.cell());
     }
-    check(`${tag}: it keeps looking at the visitor (blinks only)`, cells.size === 1 && cells.has('0,0'), [...cells].join(' | '));
+    needs('face', `${tag}: it keeps looking at the visitor (blinks only)`, cells.size === 1 && cells.has('0,0'), [...cells].join(' | '));
     await page.waitForTimeout(3200);
     check(`${tag}: no label is shown as a hint`, (await page.locator('.prop.is-hint').count()) === 0);
     await p.clean(tag);
@@ -1054,7 +1134,7 @@ async function ask(browser) {
     check(`${tag}: the question went to the talk API as typed, in text mode`, p.talk.modes.join() === 'text' && p.talk.questions[0] === 'What are you building at the moment?', `${p.talk.modes.join()} / ${p.talk.questions[0]}`);
     // While he speaks: one of the three talking poses.
     const pose = await p.cell();
-    check(`${tag}: he speaks from a talking pose`, ['-8,0', '0,0', '8,0'].includes(pose), pose);
+    needs('face', `${tag}: he speaks from a talking pose`, ['-8,0', '0,0', '8,0'].includes(pose), pose);
     await page.waitForTimeout(700);
     const live = await page.evaluate(() => {
       const r = (el) => {
@@ -1212,7 +1292,13 @@ async function outro(browser) {
     );
     check(`${tag}: nothing on it counts minutes or prompts`, !/\d+ ?(minute|prompt|question)|five|ten\b/i.test(c.text), c.text);
     check(`${tag}: its rows are one under the other, whole, inside the window`, c.stacked && c.fits && c.inside, JSON.stringify({ stacked: c.stacked, fits: c.fits, inside: c.inside }));
-    check(`${tag}: the conversation has ended and his face holds still under the card`, c.phase === 'ended' && c.frozen === true, `phase ${c.phase}, frozen ${c.frozen}`);
+    partly(
+      'face',
+      [`${tag}: the conversation has ended and his face holds still under the card`, c.phase === 'ended' && c.frozen === true],
+      [`${tag}: the conversation has ended`, c.phase === 'ended'],
+      `${tag}: and his face holds still under the card`,
+      `phase ${c.phase}, frozen ${c.frozen}`,
+    );
     await p.shot(`outro-${size}-${scheme}`);
     await page.getByRole('button', { name: 'Back' }).click();
     await page.waitForFunction(() => !document.querySelector('dialog.outro').open);
@@ -1226,7 +1312,14 @@ async function outro(browser) {
       focus: document.activeElement?.hasAttribute('data-talk-voice'),
       active: `${document.activeElement?.tagName.toLowerCase()}.${document.activeElement?.className}`,
     }));
-    check(`${tag}: Back returns to the desk as it was: the headline, the prompt box, the dots, his face alive`, back.frozen === false && !back.talking && (await shown(page.locator('.office-copy'))) && (await shown(page.locator('.office-box'))) && (await shown(page.locator('.office-props'))) && back.spent && back.note === '' && back.focus, JSON.stringify(back));
+    const desk = !back.talking && (await shown(page.locator('.office-copy'))) && (await shown(page.locator('.office-box'))) && (await shown(page.locator('.office-props'))) && back.spent && back.note === '' && back.focus;
+    partly(
+      'face',
+      [`${tag}: Back returns to the desk as it was: the headline, the prompt box, the dots, his face alive`, back.frozen === false && desk],
+      [`${tag}: Back returns to the desk as it was: the headline, the prompt box, the dots`, desk],
+      `${tag}: and his face alive`,
+      JSON.stringify(back),
+    );
     // The toys still work.
     await page.locator(NARROW.has(size) ? '[data-shortcut="radio"]' : '[data-prop="radio"]').click();
     await page.waitForSelector('.room[open]', { timeout: 10_000 });
@@ -1400,8 +1493,8 @@ async function menu(browser) {
   await page.locator('[data-room-close]').click();
   await page.waitForFunction(() => !document.querySelector('.room').open);
   await page.waitForTimeout(900);
-  // From another page, the desk with the toy open.
-  await p.goto('/archive/');
+  // From another page, the desk with the toy open. (The archive, where the site has one.)
+  await p.goto(HAVE.archive ? '/archive/' : '/fun/');
   await page.keyboard.press('Control+k');
   await page.waitForSelector('dialog#cmdk[open]');
   await page.locator('#cmdk .cmdk-option[data-room="radio"]').click();
@@ -1634,7 +1727,13 @@ async function toys(browser) {
     check(`${tag}: it opens in a modal dialog, in a frame of its own page`, opened.open && opened.modal && opened.src === `/fun/${slug}/?embed` && /microphone/.test(opened.allow) && /autoplay/.test(opened.allow) && opened.label === title, JSON.stringify({ src: opened.src, allow: opened.allow, label: opened.label }));
     check(`${tag}: the address says so, as a history entry`, opened.hash === `#${id}` && opened.state?.room === id, `${opened.hash} ${JSON.stringify(opened.state)}`);
     check(`${tag}: the photograph pushes in, blurred and darkened`, /matrix\(2\.1/.test(opened.transform) && /blur\(9px\)/.test(opened.filter) && /brightness\(0\.5\)/.test(opened.filter), `${opened.transform} ${opened.filter}`);
-    check(`${tag}: "Back to my desk" is there, focus is inside, and his face holds still`, opened.back === 'Back to my desk' && opened.focusInDialog && opened.frozen === true, JSON.stringify({ back: opened.back, focus: opened.focusInDialog, frozen: opened.frozen }));
+    partly(
+      'face',
+      [`${tag}: "Back to my desk" is there, focus is inside, and his face holds still`, opened.back === 'Back to my desk' && opened.focusInDialog && opened.frozen === true],
+      [`${tag}: "Back to my desk" is there, focus is inside`, opened.back === 'Back to my desk' && opened.focusInDialog],
+      `${tag}: and his face holds still`,
+      JSON.stringify({ back: opened.back, focus: opened.focusInDialog, frozen: opened.frozen }),
+    );
     const inside = await frame.evaluate(() => ({
       embed: document.documentElement.classList.contains('embed'),
       // (A toy that lies over the room on its own page has no top bar there either, and its own
@@ -1731,7 +1830,13 @@ async function toys(browser) {
     await page.waitForFunction(() => !document.querySelector('[data-stage]').hasAttribute('data-open'));
     await page.waitForFunction(() => !document.querySelector('dialog[data-room]').open);
     const closed = await page.evaluate(() => ({ frames: document.querySelectorAll('dialog[data-room] iframe').length, hash: location.hash, focus: document.activeElement?.dataset?.prop ?? document.activeElement?.tagName, frozen: document.querySelector('.office-face .face')?.hasAttribute('data-frozen') }));
-    check(`${tag}: Esc inside the frame closes it: the frame is gone, the address is clean, focus is back on its dot`, closed.frames === 0 && closed.hash === '' && closed.focus === id && closed.frozen === false, JSON.stringify(closed));
+    partly(
+      'face',
+      [`${tag}: Esc inside the frame closes it: the frame is gone, the address is clean, focus is back on its dot`, closed.frames === 0 && closed.hash === '' && closed.focus === id && closed.frozen === false],
+      [`${tag}: Esc inside the frame closes it: the frame is gone, the address is clean, focus is back on its dot`, closed.frames === 0 && closed.hash === '' && closed.focus === id],
+      `${tag}: and his face moves again`,
+      JSON.stringify(closed),
+    );
     if (id === 'journal' && !args.base) {
       // (The line of pencil drawn just before it was closed.)
       let drawn = [];
@@ -1998,7 +2103,14 @@ async function shelf(browser) {
     await page.waitForTimeout(1200);
     const closeUps = p.requests.filter((r) => /\/office\/shelf-/.test(r));
     const covers = p.requests.filter((r) => /\/office\/books\//.test(r));
-    check(`${tag}: opening fetches one close-up (the day one) and the fourteen covers`, closeUps.length === 1 && /^\/office\/shelf-day-\d+\.avif\?v=/.test(closeUps[0]) && covers.length === 14 && covers.every((c) => /^\/office\/books\/[a-z0-9-]+\.webp\?v=[0-9a-f]{8}$/.test(c)), `${closeUps.join()} + ${covers.length} covers`);
+    const closeUp = closeUps.length === 1 && /^\/office\/shelf-day-\d+\.avif\?v=/.test(closeUps[0]);
+    partly(
+      'covers',
+      [`${tag}: opening fetches one close-up (the day one) and the fourteen covers`, closeUp && covers.length === 14 && covers.every((c) => /^\/office\/books\/[a-z0-9-]+\.webp\?v=[0-9a-f]{8}$/.test(c))],
+      [`${tag}: opening fetches one close-up (the day one)`, closeUp],
+      `${tag}: and the fourteen covers`,
+      `${closeUps.join()} + ${covers.length} covers`,
+    );
     const view = await page.evaluate(() => {
       const v = document.querySelector('[data-shelf-view]').getBoundingClientRect();
       const s = getComputedStyle(document.querySelector('.shelf-shot'));
@@ -2038,13 +2150,21 @@ async function shelf(browser) {
             inside: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight,
             above: c.bottom <= b.top,
             aims: tip >= b.left - 0.5 && tip <= b.right + 0.5,
-            cover: img.complete && img.naturalWidth > 0 && Math.abs(img.naturalWidth / img.naturalHeight - Number(img.getAttribute('width')) / Number(img.getAttribute('height'))) < 0.01,
-            coverWidth: Math.round(img.getBoundingClientRect().width),
+            // (No picture in the card where the book has no cover.)
+            cover: !!img && img.complete && img.naturalWidth > 0 && Math.abs(img.naturalWidth / img.naturalHeight - Number(img.getAttribute('width')) / Number(img.getAttribute('height'))) < 0.01,
+            coverWidth: img ? Math.round(img.getBoundingClientRect().width) : 0,
           };
         }),
       );
     }
-    check(`${tag}: pointing at a book lights it and shows its card: its real cover, title and author`, cards.every((c) => c.visible && c.halo === '1' && c.cover) && cards[0].title === 'Zero to One' && cards[1].title === 'The Autobiography of Malcolm X' && cards[1].author === 'Malcolm X, as told to Alex Haley' && cards[2].title === 'Dungeon Crawler Carl', JSON.stringify(cards.map((c) => [c.title, c.visible, c.halo, c.cover, c.coverWidth, c.hovered, c.under])));
+    const named = cards[0].title === 'Zero to One' && cards[1].title === 'The Autobiography of Malcolm X' && cards[1].author === 'Malcolm X, as told to Alex Haley' && cards[2].title === 'Dungeon Crawler Carl';
+    partly(
+      'covers',
+      [`${tag}: pointing at a book lights it and shows its card: its real cover, title and author`, cards.every((c) => c.visible && c.halo === '1' && c.cover) && named],
+      [`${tag}: pointing at a book lights it and shows its card: its title and author`, cards.every((c) => c.visible && c.halo === '1') && named],
+      `${tag}: and its real cover`,
+      JSON.stringify(cards.map((c) => [c.title, c.visible, c.halo, c.cover, c.coverWidth, c.hovered, c.under])),
+    );
     check(`${tag}: the card stands over its book, points at it and stays inside the window`, cards.every((c) => c.side === 'above' && c.above && c.inside && c.aims), JSON.stringify(cards.map((c) => [c.side, c.above, c.inside, c.aims])));
     await p.shot('room-books-card');
 
@@ -2235,6 +2355,8 @@ async function shelf(browser) {
 
 /** The rest of the site still works. */
 async function pages(browser) {
+  /** Every page a keystroke away in the menu: the archive too, where the site has one (and only then). */
+  const MENU = HAVE.archive ? ['/about/', '/fun/', '/archive/'] : ['/about/', '/fun/'];
   for (const [pathname, title] of [
     ['/archive/', /Archive/],
     ['/fun/', /Fun/],
@@ -2242,11 +2364,15 @@ async function pages(browser) {
     ['/fun/podcasts/', /My Favourite Podcasts/],
   ]) {
     const tag = `page ${pathname}`;
+    if (pathname === '/archive/' && !HAVE.archive) {
+      skip(`${tag}: loads, with his name, the menu key and the theme switch at the top, and no Fun or About hanging there`, WHY.archive);
+      continue;
+    }
     const p = await open(browser, 'laptop-1280');
     const { page } = p;
     const res = await page.goto(`${BASE}${pathname}`, { waitUntil: 'load' });
     await page.waitForTimeout(1500);
-    const info = await page.evaluate(() => ({
+    const info = await page.evaluate((MENU) => ({
       title: document.title,
       embed: document.documentElement.classList.contains('embed'),
       // The top bar: his name (the way home), the menu key and the theme switch. No links hang there.
@@ -2255,9 +2381,9 @@ async function pages(browser) {
       toggle: !!document.querySelector('[data-theme-toggle]'),
       topbar: getComputedStyle(document.querySelector('.topbar')).display,
       scroll: document.documentElement.scrollWidth <= innerWidth,
-      // Every page is still a keystroke away.
-      menu: ['/about/', '/fun/', '/archive/'].every((href) => document.querySelector(`#cmdk a[href="${href}"]`)),
-    }));
+      // Every page is still a keystroke away (and no link to an archive the site hasn't got).
+      menu: MENU.every((href) => document.querySelector(`#cmdk a[href="${href}"]`)) && (MENU.includes('/archive/') || !document.querySelector('#cmdk a[href="/archive/"]')),
+    }), MENU);
     check(`${tag}: loads, with his name, the menu key and the theme switch at the top, and no Fun or About hanging there`, res.status() === 200 && title.test(info.title) && info.bar.join() === 'Sarwech Shar=/' && info.key === 'Ctrl K' && info.toggle && info.menu && info.topbar !== 'none' && !info.embed && info.scroll, JSON.stringify(info));
     await p.clean(tag);
     await p.close();
@@ -2269,7 +2395,7 @@ async function pages(browser) {
     const { page } = p;
     const res = await page.goto(`${BASE}/about/`, { waitUntil: 'load' });
     await page.waitForTimeout(1200);
-    const info = await page.evaluate(() => {
+    const info = await page.evaluate((MENU) => {
       const r = (el) => {
         const b = el.getBoundingClientRect();
         return { left: Math.round(b.left), top: Math.round(b.top), right: Math.round(b.right), bottom: Math.round(b.bottom), width: Math.round(b.width), height: Math.round(b.height) };
@@ -2294,9 +2420,9 @@ async function pages(browser) {
         window: [innerWidth, innerHeight],
         scroll: document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight + 1,
         body: { scrolls: document.querySelector('[data-about-body]').scrollHeight > document.querySelector('[data-about-body]').clientHeight },
-        menu: ['/about/', '/fun/', '/archive/'].every((href) => document.querySelector(`#cmdk a[href="${href}"]`)),
+        menu: MENU.every((href) => document.querySelector(`#cmdk a[href="${href}"]`)) && (MENU.includes('/archive/') || !document.querySelector('#cmdk a[href="/archive/"]')),
       };
-    });
+    }, MENU);
     const [aw, ah] = info.window;
     check(`${tag}: loads as About, with its sections under one main heading`, res.status() === 200 && /^About · Sarwech Shar$/.test(info.title) && info.h1.join() === 'About' && info.heads.join() === 'Side projects,Past,Judging & community,Mentions' && info.ids, JSON.stringify({ title: info.title, h1: info.h1, heads: info.heads }));
     check(`${tag}: it is the same pane of dark glass, over the photograph, with nothing hanging at the top`, !info.topbar && info.blur && info.tint[3] > 0.4 && info.tint[3] < 0.85 && Math.min(...info.ink.slice(0, 3)) > 200 && info.shot.loaded && info.shot.width >= aw && info.shot.height >= ah && /^\/office\//.test(info.shot.src), JSON.stringify({ topbar: info.topbar, blur: info.blur, tint: info.tint, shot: info.shot }));
@@ -2338,7 +2464,7 @@ async function pages(browser) {
     check(`${tag}: the home page's title and description lead with AI Growth Engineer, VEED (past) and Nocodelytics`, home.title === 'Sarwech Shar · AI Growth Engineer' && /^AI Growth Engineer in London\. I build and grow AI products: growth engineer at VEED until December 2026/.test(home.description) && /Nocodelytics, acquired in 2023/.test(home.description) && !/self-taught/i.test(home.description), `${home.title} | ${home.description}`);
     check(
       `${tag}: it carries structured data that says who he is, where he worked (no employer now) and where else he is`,
-      home.blocks.length === 1 && home.blocks[0]['@context'] === 'https://schema.org' && person?.name === 'Sarwech Shar' && person.jobTitle === 'AI Growth Engineer' && !person.worksFor && person.alumniOf?.[0]?.alumniOf?.name === 'VEED' && person.alumniOf[0].endDate === '2026-12' && person.sameAs?.join() === 'https://x.com/starwardshar,https://www.linkedin.com/in/sarwech,https://github.com/sarwech' && /\/me\.jpg$/.test(person.image),
+      home.blocks.length === 1 && home.blocks[0]['@context'] === 'https://schema.org' && person?.name === 'Sarwech Shar' && person.jobTitle === 'AI Growth Engineer' && !person.worksFor && person.alumniOf?.[0]?.alumniOf?.name === 'VEED' && person.alumniOf[0].endDate === '2026-12' && person.sameAs?.join() === 'https://x.com/starwardshar,https://www.linkedin.com/in/sarwech,https://github.com/sarwech' && (HAVE.portrait ? /\/me\.jpg$/.test(person.image) : person.image === undefined),
       JSON.stringify(person)?.slice(0, 300),
     );
     const founded = home.blocks[0]['@graph'].filter((n) => n['@type'] === 'Organization').map((n) => `${n.name}:${n.founder?.['@id']?.endsWith('#person')}`);
@@ -2346,9 +2472,11 @@ async function pages(browser) {
     check(`${tag}: and what he founded and makes`, founded.join() === 'Nocodelytics:true' && made.join() === 'Space Bandits,Supareels,imagetogif,MacGamesList,Birdbanner', `${founded.join()} | ${made.join()}`);
     check(`${tag}: a bio a tool can quote is in the page's own text, by name`, /Sarwech Shar is an AI Growth Engineer in London who builds and grows AI products\. He was a growth engineer at VEED/.test(home.text) && /co-founded Nocodelytics, analytics for Webflow sites, which was acquired in 2023/.test(home.text), home.text.slice(0, 260));
     check(`${tag}: X is @starwardshar everywhere, the old handle nowhere`, home.creator === '@starwardshar' && home.html.includes('https://x.com/starwardshar') && !/sarwechs/.test(home.html), home.creator);
-    // The portrait the data names is served.
-    const portrait = await p.context.request.get(`${BASE}/me.jpg`);
-    check(`${tag}: the portrait it names is there`, portrait.status() === 200 && /image\/jpeg/.test(portrait.headers()['content-type'] ?? ''), `${portrait.status()} ${portrait.headers()['content-type']}`);
+    // The portrait the data names is served. (Without one, the data names none: just checked.)
+    if (HAVE.portrait) {
+      const portrait = await p.context.request.get(`${BASE}/me.jpg`);
+      check(`${tag}: the portrait it names is there`, portrait.status() === 200 && /image\/jpeg/.test(portrait.headers()['content-type'] ?? ''), `${portrait.status()} ${portrait.headers()['content-type']}`);
+    } else skip(`${tag}: the portrait it names is there`, WHY.portrait);
     const about = await read('/about/');
     const profile = about.blocks[0]?.['@graph']?.find((n) => n['@type'] === 'ProfilePage');
     check(`${tag}: the About page is marked as his profile, and opens with who he is`, profile?.mainEntity?.['@id']?.endsWith('#person') && /I'm an AI Growth Engineer in London\. I build and grow AI products\. Until December 2026 I was a growth engineer at VEED/.test(about.text) && about.description.length <= 165 && /^Sarwech Shar is an AI Growth Engineer/.test(about.description), `${about.description}`);
@@ -2391,8 +2519,26 @@ await mkdir(OUT, { recursive: true });
 const server = args.base ? null : await startServer();
 const browser = await chromium.launch({ env: BROWSER_ENV, args: BROWSER_ARGS });
 const SCENARIOS = { idle, light, lamp, face, answers, ask, voice, outro, url, menu, props, toys, tv, shelf, pages };
+
+/** What the server under test has of what the template doesn't ship. */
+async function inventory() {
+  const served = async (file) => (await fetch(`${BASE}${file}`, { method: 'HEAD' })).ok;
+  const home = await (await fetch(`${BASE}/`)).text();
+  const config = JSON.parse((home.match(/data-talk="(\{[^"]*\})"/)?.[1] ?? '{}').replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  HAVE.face = await served('/face/manifest.json');
+  HAVE.faceEvening = HAVE.face && (await served('/face-evening/manifest.json'));
+  HAVE.answers = !!ANSWERS && (await served('/talk/answers/index.json'));
+  HAVE.video = HAVE.answers && !!config.answersVideo && (await served('/avatar/idle-day.mp4'));
+  HAVE.covers = /class="book-cover"/.test(home);
+  HAVE.portrait = await served('/me.jpg');
+  HAVE.archive = /\/archive\//.test(await (await fetch(`${BASE}/sitemap-0.xml`)).text());
+  const without = Object.keys(HAVE).filter((k) => !HAVE[k]);
+  if (without.length) console.log(`this build has no ${without.join(', ')}: what needs them says SKIP\n`);
+}
+
 try {
   console.log(`office e2e against ${BASE}`);
+  await inventory();
   for (const [name, run] of Object.entries(SCENARIOS)) {
     if (!want(name)) continue;
     try {
@@ -2405,5 +2551,5 @@ try {
   await browser.close();
   server?.kill();
 }
-console.log(`\n${results.length - failed}/${results.length} checks passed${failed ? `, ${failed} FAILED` : ''}`);
+console.log(`\n${results.length - failed}/${results.length} checks passed${failed ? `, ${failed} FAILED` : ''}${skipped ? `, ${skipped} skipped` : ''}`);
 process.exit(failed ? 1 : 0);

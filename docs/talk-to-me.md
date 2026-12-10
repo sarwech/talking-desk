@@ -668,6 +668,8 @@ Notes from research that implementations must respect:
 ```bash
 npx vitest run                    # unit + integration (builds into node_modules/.cache/talk-integration, never dist/)
 RUN_ELEVENLABS=1 npx vitest run test/integration/server.test.ts   # + real speech-to-text and TTS (needs ELEVENLABS_API_KEY)
+npm run test:e2e                                                  # every browser suite, on a build with the tests' persona
+                                                                  # (test/e2e/run.mjs; `-- office,voice` for some)
 npm run build && node test/e2e/office.e2e.mjs                     # the home page in Chromium, production server,
                                                                   # talk API mocked in the page, nothing outside reached
 npm run build && node test/e2e/voice.e2e.mjs                      # voice mode in Chromium: fake microphone playing
