@@ -20,6 +20,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,6 +29,15 @@ const BUILD_DIR = path.join(ROOT, 'node_modules/.cache/e2e-build');
 const PERSONA = path.join(ROOT, 'test/fixtures/persona');
 /** Quickest first; the office is the long one. */
 const SUITES = ['teaser', 'loops', 'radio', 'video', 'voice', 'journal', 'office'];
+
+// The browser: Playwright is a dev dependency, its Chromium a separate download, once.
+{
+  const { chromium } = createRequire(import.meta.url)('playwright');
+  if (!fs.existsSync(chromium.executablePath())) {
+    console.error('e2e: no browser for Playwright yet. Once: npx playwright install chromium');
+    process.exit(1);
+  }
+}
 
 const asked = process.argv.slice(2).flatMap((a) => a.split(',')).filter(Boolean);
 const unknown = asked.filter((s) => !SUITES.includes(s));

@@ -143,6 +143,8 @@ npm run check         # types
 npm run test:e2e      # in a real browser, about 20 min
 ```
 
+The browser tests need Chromium, once: `npx playwright install chromium`.
+
 The tests have their own persona in [`test/fixtures/persona`](test/fixtures/persona), so editing yours won't break them.
 
 ## Licence
