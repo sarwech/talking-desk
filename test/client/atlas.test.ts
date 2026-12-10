@@ -184,6 +184,22 @@ describe('cell selection', () => {
     expect(m.cells[p.pick(4, 4)].tier).toBe('coarse');
   });
 
+  it('a talk grid with rows above and below picks in both directions, with hysteresis on each', () => {
+    const base = raw();
+    const one = base.talk.cells[0];
+    const grid = [];
+    for (const pitch of [-8, 0, 8]) for (const yaw of [-8, 0, 8]) grid.push({ ...one, yaw, pitch, cell: cellAt(m, yaw, pitch) });
+    const g = checkManifest({ ...base, talk: { ...base.talk, cells: grid } });
+    const p = new CellPicker(g, 'fine');
+    const at = (i: number) => `${g.cells[i].yaw},${g.cells[i].pitch}`;
+    expect(at(p.pickTalk(0, 0))).toBe('0,0');
+    expect(at(p.pickTalk(0, 4.7))).toBe('0,0');
+    expect(at(p.pickTalk(0, 4.9))).toBe('0,8');
+    expect(at(p.pickTalk(0, 3.3))).toBe('0,8');
+    expect(at(p.pickTalk(30, -30))).toBe('8,-8');
+    expect(at(p.pickTalk(-3, -3))).toBe('0,0');
+  });
+
   it('while talking only the three talk cells are offered, with hysteresis between them', () => {
     const p = new CellPicker(m, 'fine');
     p.pick(12, 8);
@@ -391,6 +407,15 @@ describe('gaze', () => {
     expect([d.yaw, d.pitch]).toEqual([8, 0]);
     d.update(0, -3, -5);
     expect([d.yaw, d.pitch]).toEqual([-3, 0]);
+  });
+
+  it('speaking nods within the talk cells\' pitch, where the atlas has talking poses above and below', () => {
+    const d = new GazeDirector(16, undefined, 8);
+    d.setState('Responding', 0);
+    d.update(0, 30, 12);
+    expect([d.yaw, d.pitch]).toEqual([16, 8]);
+    d.update(0, -3, -5);
+    expect([d.yaw, d.pitch]).toEqual([-3, -5]);
   });
 
   it('reduced motion looks straight ahead in every state', () => {

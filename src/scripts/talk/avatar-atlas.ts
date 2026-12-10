@@ -114,6 +114,17 @@ const FETCHES = 4;
 const MAX_UPSCALE = 2;
 /** A resize settles for this long before the canvas is reallocated (the stage eases between sizes). */
 const RESIZE_SETTLE_MS = 90;
+/**
+ * The brow raise on a stressed word (atlases that have one per talking pose): it goes up when the
+ * jaw opens past BROW_OPEN on a stressed syllable hard enough, stays BROW_HOLD_MS, and comes down
+ * slower than it went up; never more often than every BROW_GAP_MS, so it reads as emphasis, not a tic.
+ */
+const BROW_OPEN = 0.45;
+const BROW_TRIGGER = 0.2;
+const BROW_HOLD_MS = 240;
+const BROW_GAP_MS = 1700;
+const BROW_RISE_MS = 60;
+const BROW_FALL_MS = 200;
 /** While speaking, a change of pose waits this long for the mouth to close. */
 const TALK_SWAP_WAIT_MS = 500;
 /** A closed-mouth change of talking pose passes through the pose in between for this long. */
@@ -178,6 +189,7 @@ export class AtlasAvatar {
   /** [talk cell][shape] */
   private mouths: (ImageBitmap | undefined)[][] = [];
   private mouthReady: boolean[] = [];
+  private brows: (ImageBitmap | undefined)[] = [];
   private mouthsAsked = false;
   private arrivals = 0;
   private seenArrivals = -1;
@@ -198,6 +210,10 @@ export class AtlasAvatar {
   private viaCell = -1;
   private viaUntil = 0;
   private nod = 0;
+  /** The brow raise's envelope (0..1), until when it is held up, and the earliest the next may start. */
+  private brow = 0;
+  private browUntil = 0;
+  private browNext = 0;
   private breatheFrom = Number.NaN;
   private transform = '';
 
@@ -206,6 +222,7 @@ export class AtlasAvatar {
   private shownBitmap: ImageBitmap | undefined;
   private shownBlink = 0;
   private shownTalk = -1;
+  private shownBrow = 0;
   private readonly shownMouth = new Int16Array(9);
   private readonly nextMouth = new Int16Array(9);
   private px = 0;
@@ -326,8 +343,10 @@ export class AtlasAvatar {
     this.frames?.clear();
     for (const s of this.strips) s?.close();
     for (const set of this.mouths) for (const b of set) b?.close();
+    for (const b of this.brows) b?.close();
     this.strips = [];
     this.mouths = [];
+    this.brows = [];
     this.blobs = [];
     this.shownBitmap = undefined;
     this.canvas?.remove();
@@ -368,6 +387,7 @@ export class AtlasAvatar {
     this.stripAsked = new Uint8Array(m.blinks.length);
     this.mouths = m.talk.cells.map(() => new Array<ImageBitmap | undefined>(m.talk.shapes.length).fill(undefined));
     this.mouthReady = m.talk.cells.map(() => false);
+    this.brows = m.talk.cells.map(() => undefined);
     this.frames = new Lru<ImageBitmap>(this.maxDecoded, (key, bitmap) => {
       this.ready[key] = 0;
       this.stats.decoded--;
@@ -375,7 +395,11 @@ export class AtlasAvatar {
     });
     this.frames.pin(this.neutral);
     this.picker = new CellPicker(m, this.tier);
-    this.director = new GazeDirector(Math.max(0, ...m.talk.cells.map((t) => Math.abs(t.yaw))));
+    this.director = new GazeDirector(
+      Math.max(0, ...m.talk.cells.map((t) => Math.abs(t.yaw))),
+      undefined,
+      Math.max(0, ...m.talk.cells.map((t) => Math.abs(t.pitch))),
+    );
     this.director.setState(this.state, this.clock());
     this.mixer = new MouthMixer(m.talk.shapes);
   }
@@ -464,7 +488,8 @@ export class AtlasAvatar {
   private async loadMouths() {
     const m = this.manifest!;
     // The pose it is most likely to speak from first.
-    const order = m.talk.cells.map((_, i) => i).sort((a, b) => Math.abs(m.talk.cells[a].yaw) - Math.abs(m.talk.cells[b].yaw));
+    const away = (i: number) => Math.abs(m.talk.cells[i].yaw) + Math.abs(m.talk.cells[i].pitch);
+    const order = m.talk.cells.map((_, i) => i).sort((a, b) => away(a) - away(b));
     for (const t of order) {
       const talk = m.talk.cells[t];
       // The talking poses themselves must be in, and stay decoded.
@@ -488,6 +513,18 @@ export class AtlasAvatar {
         },
       );
       if (this.disposed) return;
+      // The brow raise is a nicety: a pose speaks without it.
+      if (talk.brow) {
+        const blob = await this.fetchBlob(talk.brow.file, 'mouths', false);
+        if (this.disposed) return;
+        if (blob) {
+          try {
+            this.brows[t] = await createImageBitmap(blob);
+          } catch {
+            // No raise for this pose.
+          }
+        }
+      }
       this.mouthReady[t] = ok;
     }
     if (this.mouthsLoaded) this.mark('mouths');
@@ -647,18 +684,18 @@ export class AtlasAvatar {
     let want: number;
     if (manual) {
       this.talkLocked = false;
-      want = ov.visemes ? picker.pickTalk(yaw) : picker.pick(yaw, pitch);
+      want = ov.visemes ? picker.pickTalk(yaw, pitch) : picker.pick(yaw, pitch);
     } else if (speaking || voiced || ov.visemes) {
       if (!this.talkLocked) {
         // Glide to the talking poses along the grid; settle on one once there, or as soon as there is something to say.
         const c = m.cells[picker.pick(yaw, pitch)];
-        const there = c.pitch === 0 && Math.abs(c.yaw) <= director.talkReach;
+        const there = Math.abs(c.pitch) <= director.talkPitchReach && Math.abs(c.yaw) <= director.talkReach;
         if (voiced || there || now - this.talkSince > TALK_LOCK_MS) {
           this.talkLocked = true;
           this.talkCell = -1;
         }
       }
-      want = this.talkLocked ? this.talkPose(yaw, now, voiced) : picker.current;
+      want = this.talkLocked ? this.talkPose(yaw, pitch, now, voiced) : picker.current;
     } else {
       this.talkLocked = false;
       this.viaCell = -1;
@@ -688,6 +725,22 @@ export class AtlasAvatar {
     }
     next[0] = count;
 
+    // The brow: up on a stressed, open syllable, then down again.
+    let brow = 0;
+    if (canSpeak && this.brows[talk] && !reduced) {
+      const emphasis = speaking ? Math.max(0, mixer.open - BROW_OPEN) * mixer.stress : 0;
+      if (emphasis > BROW_TRIGGER && now >= this.browNext) {
+        this.browUntil = now + BROW_HOLD_MS;
+        this.browNext = now + BROW_GAP_MS;
+      }
+      const up = now < this.browUntil;
+      this.brow += ((up ? 1 : 0) - this.brow) * (1 - Math.exp(-dt / (up ? BROW_RISE_MS : BROW_FALL_MS)));
+      brow = Math.round(this.brow * 64);
+    } else {
+      this.brow = 0;
+    }
+    const browChanged = brow !== this.shownBrow;
+
     const shownMouth = this.shownMouth;
     let mouthChanged = false;
     for (let i = 0; i <= count * 2; i++) {
@@ -701,7 +754,7 @@ export class AtlasAvatar {
     if (resized) this.resize(this.pendingPx);
     // A new pose (or a new canvas) is a whole new picture; otherwise only the mouth and the eyes can have changed.
     const everything = cell !== this.shown || resized;
-    if (everything || mouthChanged || blinkChanged) {
+    if (everything || mouthChanged || blinkChanged || browChanged) {
       if (cell !== this.shown) {
         const bitmap = this.frames.get(cell);
         if (!bitmap) return;
@@ -713,9 +766,10 @@ export class AtlasAvatar {
       }
       this.shownBlink = blink;
       this.shownTalk = talk;
+      this.shownBrow = brow;
       for (let i = 0; i <= count * 2; i++) shownMouth[i] = next[i];
       if (everything) this.paint();
-      else this.paintParts(mouthChanged, blinkChanged);
+      else this.paintParts(mouthChanged, blinkChanged, browChanged);
     }
 
     this.sway(now, dt, pose.headRoll, level, speaking && !canSpeak, speaking, reduced);
@@ -726,18 +780,18 @@ export class AtlasAvatar {
    * close (a head that jumps mid-word is what gives a frame atlas away), and
    * then passes through the pose in between, if that one is decoded.
    */
-  private talkPose(yaw: number, now: number, voiced: boolean): number {
+  private talkPose(yaw: number, pitch: number, now: number, voiced: boolean): number {
     const m = this.manifest!;
     const picker = this.picker;
     if (this.talkCell < 0) {
-      this.talkCell = picker.pickTalk(yaw);
+      this.talkCell = picker.pickTalk(yaw, pitch);
       this.talkPending = Number.NaN;
       this.viaCell = -1;
       return this.talkCell;
     }
     // The picker's hysteresis starts from the pose being held.
     picker.current = this.talkCell;
-    const target = picker.pickTalk(yaw);
+    const target = picker.pickTalk(yaw, pitch);
     if (target !== this.talkCell) {
       if (!Number.isFinite(this.talkPending)) this.talkPending = now;
       if (!voiced || now - this.talkPending > TALK_SWAP_WAIT_MS) {
@@ -774,7 +828,7 @@ export class AtlasAvatar {
    * `paint()`, clipped to a whole-pixel box around them, so the result is
    * pixel for pixel what a full redraw would give at a fraction of the fill.
    */
-  private paintParts(mouth: boolean, lids: boolean) {
+  private paintParts(mouth: boolean, lids: boolean, brow = false) {
     const ctx = this.ctx;
     const m = this.manifest;
     if (!ctx || !m || this.shown < 0) return;
@@ -788,6 +842,13 @@ export class AtlasAvatar {
       y0 = t.y;
       x1 = t.x + t.w;
       y1 = t.y + t.h;
+    }
+    const raise = brow && this.shownTalk >= 0 ? m.talk.cells[this.shownTalk].brow : undefined;
+    if (raise) {
+      if (raise.x < x0) x0 = raise.x;
+      if (raise.y < y0) y0 = raise.y;
+      if (raise.x + raise.w > x1) x1 = raise.x + raise.w;
+      if (raise.y + raise.h > y1) y1 = raise.y + raise.h;
     }
     if (lids) {
       const ref = m.cells[this.shown].blink;
@@ -849,6 +910,16 @@ export class AtlasAvatar {
         if (!patch) continue;
         ctx.globalAlpha = mouth[2 + i * 2] / 128;
         ctx.drawImage(patch, talk.x + ox, talk.y + oy);
+      }
+    }
+
+    // The brow raise, over the forehead (it stops short of the eyes).
+    if (this.shownBrow > 0 && this.shownTalk >= 0) {
+      const raise = m.talk.cells[this.shownTalk].brow;
+      const bitmap = this.brows[this.shownTalk];
+      if (raise && bitmap) {
+        ctx.globalAlpha = this.shownBrow / 64;
+        ctx.drawImage(bitmap, raise.x + ox, raise.y + oy);
       }
     }
 

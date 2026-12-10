@@ -91,7 +91,7 @@ class Player:
     def look(self, yaw: float, pitch: float, talking: bool = False) -> None:
         a = self.atlas
         if talking:
-            talk = min(a.m["talk"]["cells"], key=lambda t: abs(t["yaw"] - yaw))
+            talk = min(a.m["talk"]["cells"], key=lambda t: (abs(t["yaw"] - yaw), abs(t["pitch"])))
             self.cell = talk["cell"]
             return
         cur = a.m["cells"][self.cell]
@@ -309,7 +309,7 @@ def sheets(atlas: Atlas, out: Path) -> None:
             frame = player.draw(mouth=[(shape, 1.0)] if shape else None)
             im = Image.fromarray(frame.round().clip(0, 255).astype(np.uint8)).crop(box)
             s = atlas.shapes.get(shape)
-            mouths.append((f"yaw {talk['yaw']}: " + (f"{shape} {s['family']} {s['open']}" if s else "closed"), im))
+            mouths.append((f"yaw {talk['yaw']} pitch {talk['pitch']}: " + (f"{shape} {s['family']} {s['open']}" if s else "closed"), im))
     sheet(mouths, 1 + len(atlas.shapes), out / "sheet-mouths.jpg", "mouth patches composited on each talk cell (1:1 pixels, patch + 24 px of base around it)")
 
     faces = []

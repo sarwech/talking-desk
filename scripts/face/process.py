@@ -35,6 +35,13 @@ PATCH_DOWN = 0.085  # patch centre sits a little below the lips, to take in the 
 PATCH_RX, PATCH_RY = 0.89, 0.75
 PATCH_FEATHER = 0.085
 
+# Brow patch: the forehead band above the eyes, in units of the distance between the eyes.
+# It stops short of the eyes so it never fights a blink drawn over them.
+BROW_UP = 0.5  # eye line -> centre of the band
+BROW_RX, BROW_RY = 1.05, 0.36
+BROW_CLEAR = 0.2  # nothing of it within this of the eye line
+BROW_FEATHER = 0.07
+
 
 def load_raw(path: Path) -> np.ndarray:
     """A raw frame as float RGB, without the dark 1-2 px rim LivePortrait's paste-back leaves."""
@@ -191,6 +198,23 @@ def mouth_alpha(eye: dict, changes: np.ndarray) -> np.ndarray:
     return feather(inside, PATCH_FEATHER * iod)
 
 
+def brow_alpha(eye: dict, shape: tuple[int, int]) -> np.ndarray:
+    """A feathered band over the brows and the forehead just above them, clear of the eyes."""
+    (lx, ly), (rx, ry) = eye["left"], eye["right"]
+    iod = math.hypot(rx - lx, ry - ly)
+    ux, uy = (rx - lx) / iod, (ry - ly) / iod
+    vx, vy = -uy, ux  # down the face
+    ex, ey = (lx + rx) / 2, (ly + ry) / 2
+    cx, cy = ex - vx * BROW_UP * iod, ey - vy * BROW_UP * iod
+    yy, xx = np.mgrid[: shape[0], : shape[1]].astype(np.float32)
+    du, dv = (xx - cx) * ux + (yy - cy) * uy, (xx - cx) * vx + (yy - cy) * vy
+    inside = (du / (BROW_RX * iod)) ** 2 + (dv / (BROW_RY * iod)) ** 2 <= 1
+    # How far below the eye line each pixel is: keep only what is well above it.
+    below = (xx - ex) * vx + (yy - ey) * vy
+    inside &= below < -BROW_CLEAR * iod
+    return feather(inside, BROW_FEATHER * iod) * (below < -0.5 * BROW_CLEAR * iod)
+
+
 def save(im: Image.Image, path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     # A feathered edge costs more bytes than the picture when stored exactly; 16 alpha levels are plenty for it.
@@ -208,7 +232,7 @@ def process(cache: Path, out: Path, settings: dict) -> dict:
     scale = SIZE / raw("g_y0_p0").shape[0]
 
     out.mkdir(parents=True, exist_ok=True)
-    for old in ("gaze", "blink", "mouth", "reaction"):
+    for old in ("gaze", "blink", "mouth", "brow", "reaction"):
         shutil.rmtree(out / old, ignore_errors=True)
     sizes: dict[str, int] = {}
 
@@ -257,19 +281,23 @@ def process(cache: Path, out: Path, settings: dict) -> dict:
 
     # --- mouth patches (talk cells) ---------------------------------------
     talk_cells = []
-    for y in plan.TALK_YAWS:
-        name = plan.cell_name(y, 0)
+    for y, p in plan.talk_cells():
+        name = plan.cell_name(y, p)
         base = raw(f"g_{name}")
         frames = {shape: raw(f"m_{name}_{shape}") for shape in plan.MOUTHS}
         changes = np.maximum.reduce([diff(base, f) for f in frames.values()])
-        alpha = to_output(mouth_alpha(eye_at[(y, 0)], changes))
+        alpha = to_output(mouth_alpha(eye_at[(y, p)], changes))
         mouths = {}
         rect = None
         for shape, frame in frames.items():
             patch, rect = cut(finish(frame), alpha)
-            mouths[shape] = put(patch, f"mouth/y{y}_{shape}.webp")
+            mouths[shape] = put(patch, f"mouth/{name}_{shape}.webp")
         x, yy, w, h = rect
-        talk_cells.append({"yaw": y, "pitch": 0, "cell": index[(y, 0)], "x": x, "y": yy, "w": w, "h": h, "mouths": mouths})
+        entry = {"yaw": y, "pitch": p, "cell": index[(y, p)], "x": x, "y": yy, "w": w, "h": h, "mouths": mouths}
+        # The brow raise for a stressed word, cut from the same pose with its brows up.
+        brow, (bx, by, bw, bh) = cut(finish(raw(f"e_{name}")), to_output(brow_alpha(eye_at[(y, p)], base.shape[:2])))
+        entry["brow"] = {"file": put(brow, f"brow/{name}.webp"), "x": bx, "y": by, "w": bw, "h": bh}
+        talk_cells.append(entry)
     shapes = [
         {"id": shape, "family": family, "open": round(aaa / plan.AAA_MAX, 2), "aaa": aaa, "eee": eee, "woo": woo}
         for shape, (family, aaa, eee, woo) in plan.MOUTHS.items()
@@ -291,7 +319,7 @@ def process(cache: Path, out: Path, settings: dict) -> dict:
         entry["bytes"] = sizes[entry["file"]]
     coarse = sum(c["bytes"] for c in cells if c["tier"] == "coarse") + sum(b["bytes"] for b in blinks if "reaction" not in b)
     fine = sum(c["bytes"] for c in cells if c["tier"] == "fine")
-    mouth_bytes = sum(sizes[f] for t in talk_cells for f in t["mouths"].values())
+    mouth_bytes = sum(sizes[f] for t in talk_cells for f in t["mouths"].values()) + sum(sizes[t["brow"]["file"]] for t in talk_cells)
     reaction_bytes = sum(r["bytes"] for r in reactions) + sum(b["bytes"] for b in blinks if "reaction" in b)
     manifest = {
         "version": SCHEMA_VERSION,

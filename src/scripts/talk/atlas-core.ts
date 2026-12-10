@@ -59,6 +59,8 @@ export interface TalkCell {
   h: number;
   /** Shape id → RGBA patch file. */
   mouths: Record<string, string>;
+  /** A brow raise for this pose (RGBA, drawn over the frame at x, y), for a stressed word. Optional. */
+  brow?: { file: string; x: number; y: number; w: number; h: number };
 }
 export interface MouthShape {
   id: string;
@@ -161,6 +163,14 @@ export function nearestCell(m: FaceManifest, yaw: number, pitch: number, tier: T
   return cellAt(m, snap(yaw, y, coarse ? y.coarseStep : y.step), snap(pitch, p, coarse ? p.coarseStep : p.step));
 }
 
+/** The smallest gap between distinct values, or Infinity when there is only one. */
+function talkStep(values: number[]): number {
+  const sorted = [...new Set(values)].sort((a, b) => a - b);
+  let step = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < sorted.length; i++) step = Math.min(step, sorted[i] - sorted[i - 1]);
+  return step;
+}
+
 /** How far a held frame may trail the gaze, in steps of its tier, before the next one takes over. */
 export const HYSTERESIS = 0.6;
 
@@ -174,6 +184,8 @@ export class CellPicker {
   /** The chosen cell (index into manifest.cells). */
   current: number;
   private readonly talkCells: readonly TalkCell[];
+  /** The talk grid's spacing on each axis (Infinity on an axis it doesn't vary along). */
+  private readonly talkStep: { yaw: number; pitch: number };
 
   constructor(
     private readonly m: FaceManifest,
@@ -182,6 +194,7 @@ export class CellPicker {
     this.tier = tier;
     this.current = neutralIndex(m);
     this.talkCells = [...m.talk.cells].sort((a, b) => a.yaw - b.yaw);
+    this.talkStep = { yaw: talkStep(this.talkCells.map((t) => t.yaw)), pitch: talkStep(this.talkCells.map((t) => t.pitch)) };
   }
 
   /** The cell for this gaze. */
@@ -198,20 +211,27 @@ export class CellPicker {
     return this.current;
   }
 
-  /** The talk cell for this gaze (only yaw counts), with the same hysteresis between neighbours. */
-  pickTalk(yaw: number): number {
+  /**
+   * The talk cell for this gaze, with the same hysteresis between neighbours.
+   * Distances are counted in steps of the talk grid on each axis; an atlas whose
+   * talk cells all share one pitch picks by yaw alone.
+   */
+  pickTalk(yaw: number, pitch = 0): number {
     const cells = this.talkCells;
     if (cells.length === 0) return this.pick(yaw, 0);
+    const sy = this.talkStep.yaw;
+    const sp = this.talkStep.pitch;
+    const far = (c: TalkCell) => ((c.yaw - yaw) / sy) ** 2 + ((c.pitch - pitch) / sp) ** 2;
     let held = -1;
     let best = 0;
     for (let i = 0; i < cells.length; i++) {
       if (cells[i].cell === this.current) held = i;
-      if (Math.abs(cells[i].yaw - yaw) < Math.abs(cells[best].yaw - yaw)) best = i;
+      if (far(cells[i]) < far(cells[best])) best = i;
     }
     if (held >= 0 && best !== held) {
-      // Neighbouring talk cells are a talk step apart: keep the held one until the gaze is clearly nearer the other.
-      const step = Math.abs(cells[best].yaw - cells[held].yaw);
-      if (Math.abs(yaw - cells[held].yaw) <= HYSTERESIS * step) best = held;
+      // Keep the held pose until the gaze is clearly nearer another, on either axis.
+      const h = cells[held];
+      if (Math.abs(yaw - h.yaw) <= HYSTERESIS * sy && Math.abs(pitch - h.pitch) <= HYSTERESIS * sp) best = held;
     }
     this.current = cells[best].cell;
     return this.current;
@@ -442,7 +462,7 @@ export function drawOffset(
  * Where the atlas should look, from the face's pose (idle.ts) and what the
  * conversation is doing. Idle: the pose's whole gaze (glances, the pointer).
  * Listening: mostly the viewer. Thinking: a brief glance away, then back.
- * Speaking: toward the viewer, within the talk cells' reach.
+ * Speaking: the pose's gaze, within the talk cells' reach (yaw, and pitch where the atlas has it).
  */
 export class GazeDirector {
   /** The gaze to aim for, before the spring and the grid. */
@@ -456,6 +476,8 @@ export class GazeDirector {
     /** The widest yaw a talking pose has. */
     readonly talkReach: number,
     private readonly random: () => number = Math.random,
+    /** The widest pitch a talking pose has (0: speaking always faces level). */
+    readonly talkPitchReach = 0,
   ) {}
 
   setState(state: AvatarState, nowMs: number): void {
@@ -475,7 +497,7 @@ export class GazeDirector {
     switch (this.state) {
       case 'Responding':
         this.yaw = clamp(gazeYaw, -this.talkReach, this.talkReach);
-        this.pitch = 0;
+        this.pitch = this.talkPitchReach > 0 ? clamp(gazePitch, -this.talkPitchReach, this.talkPitchReach) : 0;
         return;
       case 'Thinking': {
         const away = nowMs < this.thinkUntil ? 1 : 0;

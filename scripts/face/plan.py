@@ -10,7 +10,10 @@ YAW_MAX, PITCH_MAX = 24, 16
 STEP, COARSE_STEP = 4, 8
 YAWS = list(range(-YAW_MAX, YAW_MAX + 1, STEP))
 PITCHES = list(range(-PITCH_MAX, PITCH_MAX + 1, STEP))
-TALK_YAWS = [-8, 0, 8]
+# The poses the face may hold while speaking, each with every mouth shape: a grid wide and tall
+# enough that a talking head turns and nods between words instead of holding one row.
+TALK_YAWS = [-16, -8, 0, 8, 16]
+TALK_PITCHES = [-8, 0, 8]
 
 BLINK = -20
 # name: (family, aaa, eee, woo). Limits found by eye: aaa above 85 and woo above 18 look uncanny,
@@ -29,6 +32,8 @@ MOUTHS: dict[str, tuple[str, int, int, int]] = {
 }
 AAA_MAX = 85
 REACTIONS: dict[str, dict] = {"smile": {"smile": 0.8}, "brow": {"eyebrow": 12}}
+# A brow raise in each talking pose, shown for a moment on a stressed word.
+TALK_BROW = 12
 
 
 def is_coarse(yaw: int, pitch: int) -> bool:
@@ -52,6 +57,10 @@ def nearest_coarse(yaw: int, pitch: int) -> tuple[int, int]:
             return lo if v - lo < hi - v else hi
         return lo if abs(lo) < abs(hi) else hi
     return snap(yaw), snap(pitch)
+
+
+def talk_cells() -> list[tuple[int, int]]:
+    return [(y, p) for p in TALK_PITCHES for y in TALK_YAWS]
 
 
 def cell_name(yaw: int, pitch: int) -> str:
@@ -79,10 +88,11 @@ def jobs() -> dict[str, dict]:
         out[f"g_{cell_name(y, p)}"] = pose(y, p)
     for y, p in coarse_cells():
         out[f"b_{cell_name(y, p)}"] = {**pose(y, p), "blink": BLINK}
-    for y in TALK_YAWS:
+    for y, p in talk_cells():
         for shape, (_, aaa, eee, woo) in MOUTHS.items():
             extra = {"aaa": aaa, **({"eee": eee} if eee else {}), **({"woo": woo} if woo else {})}
-            out[f"m_{cell_name(y, 0)}_{shape}"] = {**pose(y, 0), **extra}
+            out[f"m_{cell_name(y, p)}_{shape}"] = {**pose(y, p), **extra}
+        out[f"e_{cell_name(y, p)}"] = {**pose(y, p), "eyebrow": TALK_BROW}
     for name, extra in REACTIONS.items():
         out[f"r_{name}"] = dict(extra)
         out[f"rb_{name}"] = {**extra, "blink": BLINK}
@@ -91,5 +101,5 @@ def jobs() -> dict[str, dict]:
 
 if __name__ == "__main__":
     j = jobs()
-    kinds = {k: sum(1 for n in j if n.startswith(k + "_")) for k in ("g", "b", "m", "r", "rb")}
+    kinds = {k: sum(1 for n in j if n.startswith(k + "_")) for k in ("g", "b", "m", "e", "r", "rb")}
     print(len(j), "calls", kinds)
