@@ -14,7 +14,16 @@ if (!tool) {
   console.error('usage: node scripts/talk/run.mjs <tool.ts> [args…]');
   process.exit(2);
 }
-const server = await createServer({ root, configFile: false, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, watch: null } });
+// `@persona/…` is your content, wherever PERSONA_DIR puts it (as in astro.config.mjs).
+const persona = path.resolve(root, (process.env.PERSONA_DIR ?? 'persona').replace(/\/$/, ''));
+const server = await createServer({
+  root,
+  configFile: false,
+  logLevel: 'error',
+  appType: 'custom',
+  resolve: { alias: { '@persona': persona } },
+  server: { middlewareMode: true, hmr: false, watch: null },
+});
 let code = 0;
 try {
   const mod = await server.ssrLoadModule(path.resolve(tool));
