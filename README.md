@@ -54,7 +54,7 @@ Then it does the rest:
 Talk is on.
 ```
 
-It tells you what it'll cost and asks first. About $COST on [fal](https://fal.ai) and a few cents of ElevenLabs, once.
+It tells you what it'll cost and asks first. About $5 on [fal](https://fal.ai) and a few cents of ElevenLabs, once.
 
 Photos that work best: you facing the camera, good light, head and shoulders in.
 
@@ -136,7 +136,7 @@ A static host can serve the desk, but not talking, the journal or the visit coun
 ```bash
 npm test              # unit and integration
 npm run check         # types
-npm run test:e2e      # in a real browser
+npm run test:e2e      # in a real browser, about 20 min
 ```
 
 The tests have their own persona in [`test/fixtures/persona`](test/fixtures/persona), so editing yours won't break them.
