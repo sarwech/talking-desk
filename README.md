@@ -132,7 +132,8 @@ npm run check    # type-check
 ```
 
 The tests run against a persona of their own (`test/fixtures/persona`, the
-original site's settings), so editing `persona/` never breaks them. The browser
+original site's settings), so editing `persona/` never breaks them. To swap it
+for your own, see [its README](test/fixtures/persona/README.md). The browser
 tests in `test/e2e/` were written for the original site and need a persona with
 a face and a voice; making them run on the example is part of the next step.
 `scripts/lib/eval-cases.mjs` (`npm run eval:guardrails`) checks a running AI
