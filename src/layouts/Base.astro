@@ -74,7 +74,7 @@ const OG_VIDEO = false;
     {
       // The home page's link can also carry a walkthrough (public/og.mp4, 36 s, 720p): where a preview can
       // play video (iMessage, Discord, Slack, Telegram) it plays; elsewhere the picture above stands in.
-      // Off for now: the one there plays the old answer about VEED (December 2026). Back on once it's recorded again.
+      // Off by default: record your own, put it at public/og.mp4 and set OG_VIDEO to true.
       OG_VIDEO && path === '/' && (
         <>
           <meta property="og:video" content={`${origin}/og.mp4`} />

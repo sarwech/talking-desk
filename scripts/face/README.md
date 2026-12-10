@@ -5,10 +5,10 @@ poses and patches of the face (made once with LivePortrait on fal); the browser
 animates them with a plain 2D canvas. Nothing runs on a GPU for visitors, and the
 site never calls fal.
 
-- [What's in `public/face/`](#whats-in-publicface) — the contract the page builds on
+- [What's in `public/face/`](#whats-in-publicface): the contract the page builds on
 - [Drawing a frame](#drawing-a-frame)
-- [Making it again](#making-it-again) — new photo, cost, photo tips
-- [On the home page's photograph](#on-the-home-pages-photograph) — the day and evening pair, the mask
+- [Making it again](#making-it-again): new photo, cost, photo tips
+- [On the home page's photograph](#on-the-home-pages-photograph): the day and evening pair, the mask
 - [Licence](#licence)
 
 ## What's in `public/face/`
@@ -171,8 +171,9 @@ scripts/face/run.sh                            # same photo again (e.g. after ch
 ```
 
 It needs Python 3.12+ and ffmpeg; the first run makes its own `.venv` here. The
-photo is copied to `source.jpg` and the chosen square to `face.json`, so commit
-those with the new `public/face/`. Then look at what it made, in
+photo is copied to `source.jpg` (git ignores it) and the chosen square to `face.json`:
+commit `face.json` with the new `public/face/`. `npm run setup` runs this for you, day
+and evening (its `face` step). Then look at what it made, in
 `scripts/face/.cache/preview/` (or `--preview some/dir`):
 
 - `preview.mp4`: the atlas played back as the page will play it
@@ -181,7 +182,7 @@ those with the new `public/face/`. Then look at what it made, in
 - `sheet-mouths.jpg`, `sheet-talk-faces.jpg`, `sheet-reactions.jpg`
 
 **Cost.** 186 renders at about $0.0017 each (fal bills $0.00125 per second of
-compute): **about $0.31**, in 5–10 minutes. `--budget` (default $1.20) stops the run
+compute): **about $0.31**, in 5 to 10 minutes. `--budget` (default $1.20) stops the run
 before the estimate passes it. The run is resumable and exact: finished frames are
 kept in `.cache/`, an interrupted job is collected rather than paid for twice, a
 changed setting re-renders only the frames it affects, and the same photo always
@@ -206,23 +207,23 @@ size, sharpening and patch shapes are at the top of `process.py`.
 
 ## On the home page's photograph
 
-The home page lays the face over his head in the office photograph
+The home page lays the face over your head in the office photograph
 (`persona/site.yaml` → `office.face`), so the atlas is cut from the photograph
-itself and the two have to stay a pair:
+itself and the two have to stay a pair. `npm run setup` measures the square and makes
+both atlases:
 
 - `source.jpg` is the day photograph (`persona/office/desk-day.jpg`,
-  3840 x 2160) as it was when the frames were made: only the books on the shelf
-  have changed since, nothing in the square. `face.json` is the square,
-  `1740,300,880`, which is `office.face` in percent of the picture (x 45.31,
-  y 13.89, side 22.92 of its width). A photograph in which he has moved needs
-  new frames, and the square measured again.
+  3840 x 2160) as it was when the frames were made. `face.json` is the square in the
+  photograph's pixels (`x,y,side`), and `office.face` is the same square in percent
+  (`x` and `side` of the picture's width, `y` of its height). A photograph in which
+  you have moved needs new frames, and the square measured again.
 - `public/face-evening/` is the same poses cut from the evening photograph, so
-  the face matches whichever picture is showing:
+  the face matches whichever picture is showing (with the square from `face.json`):
 
-      scripts/face/run.sh --photo persona/office/desk-evening.jpg --crop 1740,300,880 --out public/face-evening
+      scripts/face/run.sh --photo persona/office/desk-evening.jpg --crop <x,y,side> --out public/face-evening
 
   (`--photo` replaces `source.jpg`: put the day photograph back afterwards, or
-  run the day atlas last.)
+  run the day atlas last, as setup does.)
 
 There the page (`avatar.ts` with `onPicture`) changes four things, all of them
 options, so the lab and the old round face are untouched:
@@ -232,24 +233,25 @@ options, so the lab and the old round face are untouched:
   first frame is drawn. The photograph is the poster.
 - **A small gaze.** `office.face.gaze` keeps it within 12° sideways and 8° up and
   down (a head turned 6° and 4°): the body in the photograph cannot follow.
-- **His head, neck and collar, together.** `office.face.mask` is an outline with
-  a soft edge; outside it the photograph shows. It goes around his hair and ears,
-  straight down each side across his shoulders close to his neck, and along the
-  bottom over plain jumper, so a pose's head always sits on that pose's own neck
-  and collar. (It used to run under his chin through the bare neck. The frames
-  move his neck sideways with his head, so his head then slid about on a neck
-  that stayed.)
-- **What the frames move, measured.** LivePortrait moves his neck, his collar and
-  the inner part of his shoulders with the head, and leaves the far ends of his
-  shoulders, the bottom rows and the wall alone. Lining up the neck base and
-  collar of each of the 35 gaze frames with the neutral one: 1.25 frame pixels
-  down per degree of pitch, 1.0 to the left per degree of yaw (the rule is right
-  to a pixel and a half). `office.face.drift` holds the pitch number, and each
-  frame is drawn back by it (`atlas-core.ts`, `drawOffset`), which puts his
-  collar and inner shoulders where the photograph has them. The yaw number is
-  left at 0 on purpose: a frame drawn sideways carries the wall slats beside his
-  head with it, and they then disagree with the photograph's. The price is that
-  his collar goes a few pixels the other way when he looks to the side.
+- **Your head, neck and collar, together.** `office.face.mask` is an outline with
+  a soft edge (setup traces it); outside it the photograph shows. It goes around
+  your hair and ears, straight down each side across your shoulders close to your
+  neck, and along the bottom over plain clothing, so a pose's head always sits on
+  that pose's own neck and collar. (An outline under the chin, through the bare
+  neck, doesn't work: the frames move the neck sideways with the head, so the head
+  then slides about on a neck that stays.)
+- **What the frames move, measured.** LivePortrait moves the neck, the collar and
+  the inner part of the shoulders with the head, and leaves the far ends of the
+  shoulders, the bottom rows and the wall alone. On the original site's frames,
+  lining up the neck base and collar of each of the 35 gaze frames with the neutral
+  one gave 1.25 frame pixels down per degree of pitch and 1.0 to the left per degree
+  of yaw (the rule was right to a pixel and a half). `office.face.drift` holds the
+  pitch number (the template ships 1.25), and each frame is drawn back by it
+  (`atlas-core.ts`, `drawOffset`), which puts your collar and inner shoulders where
+  the photograph has them. The yaw number is left at 0 on purpose: a frame drawn
+  sideways carries the wall beside your head with it, and it then disagrees with
+  the photograph's. The price is that your collar goes a few pixels the other way
+  when you look to the side.
 
 With the full ±24° / ±16° the outline's sides would have to move outward; within
 the limits above they hold every pose.

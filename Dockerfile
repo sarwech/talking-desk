@@ -6,6 +6,9 @@ WORKDIR /app
 ENV ASTRO_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
+# The site's address, if you set it as SITE_URL rather than profile.url (robots.txt and the
+# sitemap are made at build time, with links built from it).
+ARG SITE_URL
 COPY . .
 RUN npm run build
 

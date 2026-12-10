@@ -74,8 +74,8 @@ export interface VideoConfig {
   /** Video conversations answer more briefly (characters): every second is paid for, and waited for. */
   maxAnswerChars: number;
   /**
-   * The ElevenLabs model the clips' speech is made with. Not the talk's own fast one (eleven_flash_v2_5,
-   * chosen for live replies): a clip is made once and kept, so it gets the most faithful model.
+   * The ElevenLabs model the clips' speech is made with. A clip is made once and kept, so it gets the
+   * most faithful model, whatever the talk uses.
    */
   ttsModel: string;
 }

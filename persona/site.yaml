@@ -141,7 +141,7 @@ office:
       ]
     # A video face (talk with clips made by fal, the server's AVATAR_VIDEO): the
     # square of the photograph it fills. It must be the square the stills in
-    # public/avatar/ were cut from (scripts/avatar/README.md): your head and both
+    # public/avatar/ were cut from (scripts/video-face/README.md): your head and both
     # shoulders, down to above your crossed arms. `x` and `side` in percent of
     # the picture's width, `y` of its height. Leave it out for none.
     video: { x: 40.625, y: 10.185, side: 31.25 }

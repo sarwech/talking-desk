@@ -25,7 +25,7 @@ export interface TalkConfig {
   agentId?: string;
   voiceId?: string;
   /**
-   * The speech model. Multilingual v2 holds an instant clone's accent: the faster Flash v2.5 let his
+   * The speech model. Multilingual v2 holds an instant clone's accent: the faster Flash v2.5 let a
    * British accent drift (it sounded South African or Australian). About 0.25 s slower per sentence and
    * twice the credits per character.
    */
@@ -124,7 +124,7 @@ function origins(raw: string | undefined): string[] {
 }
 
 /**
- * "VEED, Space Bandits" → ["VEED", "Space Bandits"]; "off" → none. ElevenLabs
+ * "Acme, Side Project" → ["Acme", "Side Project"]; "off" → none. ElevenLabs
  * allows 50 characters and 5 words per term, and bills 20% more with any set.
  */
 function keyterms(raw: string | undefined): string[] {

@@ -66,7 +66,7 @@ Not happy with one bit? Redo just that:
 npm run setup -- --redo answers
 ```
 
-Redoing the desk redoes everything after it too.
+Redoing the desk redoes the face and video too. Not the answers, they cost the most: add `--redo answers` if you want those again.
 
 Needs Node 22+, Python 3.12+ and ffmpeg.
 

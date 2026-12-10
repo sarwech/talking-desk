@@ -1,21 +1,22 @@
 # Your 3D talking head from one photo
 
-> Written for the original site, [sarwech.com](https://sarwech.com): where it says Sarwech, he or Railway, read you and your host. Paths are this template's.
-
-These scripts turn **one photo of you** into the avatar file the site's talking
-head uses (`public/avatar/sarwech.zip`). The heavy lifting runs on a rented GPU
-at fal.ai for a few minutes and then shuts down, so nothing keeps running or billing.
+These scripts turn **one photo of you** into a LAM avatar: a 3D talking head in one
+zip file. The home page doesn't use one (its face is the frame atlas, made by
+`npm run setup` with `scripts/face/`); the avatar lab shows it (`/lab/avatar/?mode=lam`,
+dev only). Read "Licences" below before you publish one. The heavy lifting runs on a
+rented GPU at fal.ai for a few minutes and then shuts down, so nothing keeps running
+or billing.
 
 - `generate.py`: the command you run on your computer.
 - `lam_app.py`: the GPU program that `generate.py` starts on fal. You don't run it yourself.
 
 Under the hood it is [LAM](https://github.com/aigc3d/LAM) (Alibaba Tongyi Lab,
-SIGGRAPH 2025), the same tool that made the sample heads in the avatar lab.
+SIGGRAPH 2025).
 
 ## Before the first run (one time)
 
-1. **Turn on fal Serverless for your account.** As of 2026-11-08 the current key
-   gets `Insufficient permissions` for any custom GPU app, while normal model calls
+1. **Turn on fal Serverless for your account.** Without it, a key gets
+   `Insufficient permissions` for any custom GPU app, while normal model calls
    still work. Ask for access at <https://fal.ai/dashboard/serverless-get-started>.
    fal approves this per account.
 2. **Use a key that can run apps.** At <https://fal.ai/dashboard/keys>, create a key
@@ -33,11 +34,11 @@ Run these from the repo root.
 **Step 1: check the photo (free, nothing is uploaded).**
 
 ```sh
-uv run scripts/avatar/generate.py --photo ~/Pictures/sarwech.jpg \
-  --out public/avatar/sarwech.zip --white-balance --dry-run
+uv run scripts/avatar/generate.py --photo ~/Pictures/me.jpg \
+  --out public/avatar/me.zip --white-balance --dry-run
 ```
 
-Open `scripts/avatar/.work/sarwech-input.jpg`. It should be a square with your head
+Open `scripts/avatar/.work/me-input.jpg` (named after `--out`). It should be a square with your head
 in the middle, some room around it, and natural-looking skin. If the sunset glow
 is still strong, try `--wb-strength 0.8` or `1.0`. If it now looks too cold or grey,
 try `0.4`. Leave out `--white-balance` for photos taken in neutral light.
@@ -45,8 +46,8 @@ try `0.4`. Leave out `--white-balance` for photos taken in neutral light.
 **Step 2: make it for real.** This is the same command without `--dry-run`:
 
 ```sh
-uv run scripts/avatar/generate.py --photo ~/Pictures/sarwech.jpg \
-  --out public/avatar/sarwech.zip --white-balance
+uv run scripts/avatar/generate.py --photo ~/Pictures/me.jpg \
+  --out public/avatar/me.zip --white-balance
 ```
 
 What happens:
@@ -59,8 +60,8 @@ What happens:
 - The machine reads your face and fits a 3D head to it. Then it builds the avatar
   files, zips them, and shuts down.
 - The script downloads the zip, checks it, and writes it to
-  `public/avatar/sarwech.zip`. It also saves the cropped photo LAM actually used
-  as `scripts/avatar/.work/sarwech-lam-crop.png`.
+  `public/avatar/me.zip`. It also saves the cropped photo LAM actually used
+  as `scripts/avatar/.work/me-lam-crop.png`.
 - It prints how long each step took and what it cost.
 - Your prepared photo, the zip and LAM's crop pass through fal's file storage
   (a CDN; anyone with the link can open a file there). fal keeps such files forever
@@ -68,22 +69,24 @@ What happens:
   local copies are not affected.
 
 **Step 3: look at it.** Run `npm run dev` and open
-<http://localhost:4321/lab/avatar/?asset=/avatar/sarwech.zip>. Press "Speak" and check
-the mouth, eyes and hairline. If you like it, commit `public/avatar/sarwech.zip`.
+<http://localhost:4321/lab/avatar/?mode=lam&asset=/avatar/me.zip>. Press "Speak" and check
+the mouth, eyes and hairline. If you like it, keep `public/avatar/me.zip`.
 
 To check any avatar zip without running anything on fal:
 
 ```sh
-uv run scripts/avatar/generate.py --validate public/avatar/sarwech.zip \
-  --compare public/avatar-dev/barbara.zip
+uv run scripts/avatar/generate.py --validate public/avatar/me.zip \
+  --compare public/avatar-dev/<a zip you know works>.zip
 ```
+
+`--compare` is optional. `public/avatar-dev/` is ignored by git: a place for zips you
+only use locally.
 
 ## What it costs
 
 fal charges per second while the GPU machine is alive. That covers start-up, the
-job itself, and 10 idle seconds before it shuts down. These estimates have **not
-been measured yet**, because the fal account could not run custom apps when this
-was written:
+job itself, and 10 idle seconds before it shuts down. These are **estimates, not
+measurements**:
 
 | | First run | Later runs |
 | - | - | - |

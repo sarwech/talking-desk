@@ -130,7 +130,7 @@ export function readSettings(env) {
 }
 
 /**
- * `https://sarwech.com` → `https://sarwech.com/llm/v1` (ElevenLabs appends /chat/completions).
+ * `https://example.com` → `https://example.com/llm/v1` (ElevenLabs appends /chat/completions).
  * @param {string} baseUrl
  */
 export function customLlmUrl(baseUrl) {
