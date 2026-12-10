@@ -54,7 +54,7 @@ Then it does the rest:
 Talk is on.
 ```
 
-It tells you what it'll cost and asks first. About $5 on [fal](https://fal.ai) and a few cents of ElevenLabs, once.
+It tells you what it'll cost and asks first. About $6 on [fal](https://fal.ai) and a few cents of ElevenLabs, once. Each extra answer is about $1 more.
 
 Photos that work best: you facing the camera, good light, head and shoulders in.
 

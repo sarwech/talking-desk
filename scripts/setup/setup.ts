@@ -45,8 +45,13 @@ type Step = (typeof STEPS)[number];
 
 /** The image model and what it is asked for. Prices: fal's list prices, USD. */
 const IMAGE_MODEL = process.env.SETUP_IMAGE_MODEL?.trim() || 'openai/gpt-image-2.5/sunburst/edit';
-/** GPT Image 2.5 at 3840 x 2160, high: about $0.10, plus about a cent for each picture it's given. */
-const COST = { image: 0.13, face: 0.31, idle: 0.64, fabricSecond: 0.08 };
+/**
+ * GPT Image 2.5 at 3840 x 2160, high: about $0.10, plus about a cent for each picture it's given.
+ * A face (LivePortrait, about 190 frames) came to about $0.42 a light in a real run; Fabric is $0.08
+ * a second of video, and an answer's video runs about a second for every 14 characters, plus a
+ * second a sentence, in each light.
+ */
+const COST = { image: 0.13, face: 0.42, idle: 0.64, fabricSecond: 0.08 };
 const MODELS = {
   'face_landmarker.task': 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task',
   'selfie_multiclass_256x256.tflite': 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
@@ -246,9 +251,11 @@ export async function main(argv: string[]): Promise<number> {
     return 2;
   }
 
-  const answers = (readFileSync(file(PERSONA, 'site.yaml'), 'utf8').match(/^\s+- q:/gm) ?? []).length;
+  const answerList = (parseDocument(readFileSync(file(PERSONA, 'site.yaml'), 'utf8')).toJS()?.talk?.answers ?? []) as { a?: string }[];
+  const answers = answerList.length;
+  const videoSeconds = answerList.reduce((n, { a = '' }) => n + a.length / 14 + (a.match(/[.!?](\s|$)/g)?.length || 1), 0) * 2;
   const cost =
-    (plan.desk ? COST.image : 0) + (plan.desk || plan.evening ? COST.image : 0) + (plan.face ? COST.face * 2 : 0) + (plan.video ? COST.idle * 2 : 0) + (plan.answers ? answers * 6 * COST.fabricSecond * 2 : 0);
+    (plan.desk ? COST.image : 0) + (plan.desk || plan.evening ? COST.image : 0) + (plan.face ? COST.face * 2 : 0) + (plan.video ? COST.idle * 2 : 0) + (plan.answers ? videoSeconds * COST.fabricSecond : 0);
   log('');
   log('This will:');
   const say: Record<Step, string> = {
@@ -378,7 +385,7 @@ export async function main(argv: string[]): Promise<number> {
   } else log(`\nTalk stays off until ${[!faceMade && 'your face', !answersMade && 'your answers'].filter(Boolean).join(' and ')} ${faceMade || answersMade ? 'is' : 'are'} made.`);
   log(`Done in ${Math.round((Date.now() - t0) / 1000)} s. Now: npm run dev, and have a look. Commit persona/ and public/ when you're happy.`);
   try {
-    execFileSync('git', ['status', '--short', 'persona', 'public'], { stdio: 'inherit' });
+    execFileSync('git', ['status', '--short', 'persona', 'public'], { stdio: ['ignore', 'inherit', 'ignore'] });
   } catch {
     // Not a git checkout: nothing to show.
   }

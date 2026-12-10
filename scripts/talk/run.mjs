@@ -22,7 +22,8 @@ const server = await createServer({
   logLevel: 'error',
   appType: 'custom',
   resolve: { alias: { '@persona': persona } },
-  server: { middlewareMode: true, hmr: false, watch: null },
+  // No dev server: nothing to watch, and no socket (two of these at once would want the same port).
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
 });
 let code = 0;
 try {
