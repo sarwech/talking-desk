@@ -1,0 +1,221 @@
+---
+/**
+ * The ⌘K quick menu. Rendered closed into every page, so its links are in
+ * the HTML without JavaScript; src/scripts/menu.ts opens it (⌘K, Ctrl+K, "/"
+ * or the top-bar button) and handles search and the keyboard.
+ */
+import { site, visible, href, isExternal, visibleMinis, miniHref, officeProps, hasArchive } from '../lib/site';
+import { talkHref } from '../scripts/menu';
+import SocialIcon from './SocialIcon.astro';
+
+type Icon = 'mic' | 'type' | 'ask' | 'list' | 'archive' | 'theme' | 'social' | 'dot';
+
+interface Option {
+  title: string;
+  desc?: string;
+  meta?: string;
+  icon: Icon;
+  keywords?: string;
+  href?: string;
+  talk?: 'voice' | 'text';
+  /** `theme` switches the theme; `about` opens About in place where the page has it (the home page), and follows its link elsewhere. */
+  action?: 'theme' | 'about';
+  /** A prop on the desk this opens in place (src/scripts/office/rooms.ts); elsewhere the link is the desk with it open. */
+  room?: string;
+}
+
+/** "x.com/yourhandle" for links, the address for mailto:. */
+function display(url: string): string {
+  if (url.startsWith('mailto:')) return url.slice(7);
+  if (!isExternal(url)) return url;
+  const u = new URL(url);
+  return `${u.hostname.replace(/^www\./, '')}${u.pathname.replace(/\/$/, '')}`;
+}
+
+interface Group {
+  label: string;
+  options: Option[];
+}
+
+/**
+ * How to talk to him. Live answers: out loud or typed. Answers made ahead of time (site.yaml → talk.live:
+ * false): "Type a question", which opens the field. There is no microphone until live answers are on.
+ */
+const talking: Option[] = site.talk.live
+  ? [
+      { title: 'Talk to me', icon: 'mic', href: talkHref('voice'), talk: 'voice', keywords: 'speak call chat ai mic' },
+      { title: 'Type a question', icon: 'type', href: talkHref('text'), talk: 'text', keywords: 'ask chat message ai' },
+    ]
+  : [{ title: 'Type a question', icon: 'type', href: talkHref('text'), talk: 'text', keywords: 'ask question talk chat ai type message' }];
+
+const actions: Option[] = [
+  ...talking,
+  { title: 'About', icon: 'list', href: '/about/', action: 'about', keywords: 'work projects side now mentions past cv' },
+  ...(hasArchive ? [{ title: 'Archive', icon: 'archive' as const, href: '/archive/', keywords: 'writing blog posts' }] : []),
+  { title: 'Toggle theme', icon: 'theme', action: 'theme', keywords: 'dark light mode appearance' },
+];
+
+const now: Option[] = visible(site.now)
+  .filter((item) => !item.placeholder)
+  .map((item) => {
+    const url = href(item);
+    return {
+      title: item.title,
+      desc: item.role ?? item.description,
+      meta: url ? display(url) : item.tag,
+      icon: 'dot',
+      keywords: [item.tag, item.description].filter(Boolean).join(' '),
+      href: url ?? '/about/',
+    };
+  });
+
+// Live toys, then the Fun page. A toy that sits on the desk opens there, in place, as its dot opens it
+// ("Back to my desk" in the corner): on the home page at once, from anywhere else by the desk's address
+// with it open (/#<prop>). One on no prop is its own page.
+const onDesk = new Map(officeProps().flatMap((p) => (p.action.kind === 'toy' ? [[p.action.slug, p.id] as const] : [])));
+const minis: Option[] = [
+  ...visibleMinis().flatMap((mini): Option[] => {
+    const url = miniHref(mini);
+    if (!url) return [];
+    const room = onDesk.get(mini.slug);
+    const keywords = `fun mini toy 3d ${mini.slug}`;
+    return [room ? { title: mini.title, desc: mini.description, icon: 'dot', href: `/#${room}`, room, keywords } : { title: mini.title, desc: mini.description, meta: url, icon: 'dot', href: url, keywords }];
+  }),
+  { title: 'Fun', icon: 'list', href: '/fun/', keywords: 'minis apps small toys experiments 3d' },
+];
+
+const social: Option[] = site.profile.links
+  .filter((link) => href(link))
+  .map((link) => {
+    const mail = link.url.startsWith('mailto:');
+    return {
+      title: link.label,
+      meta: display(link.url),
+      icon: 'social',
+      href: link.url,
+      keywords: mail ? 'contact mail' : 'social profile',
+    };
+  });
+
+const groups: Group[] = [
+  { label: 'Actions', options: actions },
+  { label: 'Now', options: now },
+  { label: 'Fun', options: minis },
+  { label: 'Social', options: social },
+].filter((g) => g.options.length > 0);
+
+let n = 0;
+const withIds = groups.map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, id: `cmdk-opt-${n++}` })) }));
+---
+
+<dialog class="cmdk" id="cmdk" aria-label="Quick menu" data-menu>
+  <div class="cmdk-panel glass">
+    <div class="cmdk-search">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        ><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg
+      >
+      <input
+        class="cmdk-input"
+        type="text"
+        role="combobox"
+        aria-label="Search"
+        aria-controls="cmdk-list"
+        aria-expanded="true"
+        aria-autocomplete="list"
+        placeholder="Search…"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        enterkeyhint="go"
+        data-menu-input
+      />
+      <button type="button" class="cmdk-close" aria-label="Close" data-menu-close>
+        <span class="cmdk-close-key" aria-hidden="true">esc</span><span class="cmdk-close-touch" aria-hidden="true">Cancel</span>
+      </button>
+    </div>
+
+    <div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Results">
+      {
+        withIds.map((group) => (
+          <div class="cmdk-group" role="group" aria-label={group.label}>
+            <div class="cmdk-label" aria-hidden="true">
+              {group.label}
+            </div>
+            {group.options.map((o) => {
+              const Tag = o.href ? 'a' : 'button';
+              return (
+                <Tag
+                  class="cmdk-option"
+                  id={o.id}
+                  role="option"
+                  aria-selected="false"
+                  tabindex="-1"
+                  href={o.href}
+                  type={o.href ? undefined : 'button'}
+                  rel={o.href && isExternal(o.href) && group.label === 'Social' ? 'me' : undefined}
+                  data-talk={o.talk}
+                  data-action={o.action}
+                  data-room={o.room}
+                  data-keywords={o.keywords}
+                >
+                  <span class="cmdk-icon" aria-hidden="true">
+                    {o.icon === 'dot' ? (
+                      <span class="cmdk-dot" />
+                    ) : o.icon === 'social' ? (
+                      <SocialIcon url={o.href} label={o.title} />
+                    ) : (
+                      <svg viewBox="0 0 24 24" focusable="false">
+                        {o.icon === 'mic' && (
+                          <>
+                            <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z" />
+                            <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+                          </>
+                        )}
+                        {o.icon === 'type' && (
+                          <>
+                            <rect x="3" y="6" width="18" height="12" rx="2" />
+                            <path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
+                          </>
+                        )}
+                        {o.icon === 'ask' && <path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z" />}
+                        {o.icon === 'list' && <path d="M4 6h16M4 12h16M4 18h10" />}
+                        {o.icon === 'archive' && (
+                          <>
+                            <rect x="3" y="4.5" width="18" height="4.5" rx="1" />
+                            <path d="M5 9v9.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" />
+                          </>
+                        )}
+                        {o.icon === 'theme' && (
+                          <>
+                            <circle cx="12" cy="12" r="8" />
+                            <path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" />
+                          </>
+                        )}
+                      </svg>
+                    )}
+                  </span>
+                  <span class="cmdk-text">
+                    <span class="cmdk-title">{o.title}</span>
+                    {o.desc && <span class="cmdk-desc">{o.desc}</span>}
+                  </span>
+                  {o.meta && <span class="cmdk-meta">{o.meta}</span>}
+                </Tag>
+              );
+            })}
+          </div>
+        ))
+      }
+    </div>
+    <p class="cmdk-empty" role="status" hidden data-menu-empty>No matches.</p>
+
+    <p class="cmdk-foot" aria-hidden="true">
+      <span><kbd>↑↓</kbd>move</span><span><kbd>↵</kbd>open</span><span><kbd>esc</kbd>close</span>
+    </p>
+  </div>
+</dialog>
+
+<script>
+  import { initShell } from '../scripts/menu';
+
+  initShell();
+</script>

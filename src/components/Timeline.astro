@@ -1,0 +1,45 @@
+---
+import { type CommunityItem, type Item, href, inline, isExternal, whenHtml } from '../lib/site';
+
+interface Props {
+  items: Array<Item | CommunityItem>;
+}
+const { items } = Astro.props;
+---
+
+<ol class="rows" role="list">
+  {
+    items.map((item) => {
+      const url = href(item);
+      const sub = [item.role, item.description].filter(Boolean).join(' · ');
+      const tag = 'tag' in item ? item.tag : undefined;
+      const highlights = 'highlights' in item ? item.highlights : [];
+      const when = whenHtml(item);
+      return (
+        <li class:list={['row', { 'is-placeholder': item.placeholder }]}>
+          <div class="row-main">
+            <p class="row-head">
+              {url ? (
+                <a class:list={['row-title', { external: isExternal(url) }]} href={url}>
+                  {item.title}
+                </a>
+              ) : (
+                <span class="row-title">{item.title}</span>
+              )}
+              {tag && <span class="row-tag">{tag}</span>}
+            </p>
+            {sub && <p class="row-sub" set:html={inline(sub)} />}
+          </div>
+          {when && <span class="row-when" set:html={when} />}
+          {highlights.length > 0 && (
+            <ul class="row-points">
+              {highlights.map((h) => (
+                <li set:html={inline(h)} />
+              ))}
+            </ul>
+          )}
+        </li>
+      );
+    })
+  }
+</ol>

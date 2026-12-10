@@ -1,0 +1,13 @@
+---
+import Base from '../layouts/Base.astro';
+import { hasArchive } from '../lib/site';
+---
+
+<Base title="Not found" description="This page doesn't exist.">
+  <header class="page-head">
+    <h1 class="page-title">Lost in space</h1>
+    <p class="lede">
+      Nothing lives at this address. Try <a href="/">home</a>{hasArchive ? ', ' : ' or '}<a href="/about/">about</a>{hasArchive && (<> or the <a href="/archive/">archive</a></>)}.
+    </p>
+  </header>
+</Base>

@@ -1,0 +1,4 @@
+# raw fal frames, ledger and the Python env: rebuilt by run.sh
+.cache/
+.venv/
+__pycache__/

@@ -1,0 +1,539 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  The tests' persona: the site this template came from (sarwech.com), as its
+#  settings were. The tests run against this, never against persona/.
+#
+#  How it works
+#  • Edit, save, push. The build checks this file and fails with a clear
+#    message if something is malformed (e.g. a bad date).
+#  • Items show on the page in the order they appear here. Put newest first.
+#
+#  Dates
+#  • "2024" or "2024-02" (year, or year-month).
+#  • Use `date` for a single moment, or `start` (+ optional `end`) for a span.
+#    A span with no `end` shows as "2019 – now".
+#  • Unknown? Write "TODO". It renders as "20??" and the build lists it so
+#    nothing slips through.
+#
+#  Links
+#  • `url` is optional. "TODO" means "link coming": title shows, unlinked.
+#
+#  Placeholders
+#  • `placeholder: true` draws the item with a dashed outline so it's obvious
+#    in preview. Delete that line once it's real. The build lists these too.
+#  • `hidden: true` keeps an item in this file but off the page.
+# ─────────────────────────────────────────────────────────────────────────────
+
+profile:
+  name: Sarwech Shar
+  url: https://sarwech.com
+  pronouns: he
+  # Used for the browser tab, search results and link previews.
+  title: Sarwech Shar · AI Growth Engineer
+  description: >-
+    AI Growth Engineer in London. I build and grow AI products: growth engineer
+    at VEED until December 2026, and co-founder of Nocodelytics, acquired in
+    2023.
+  # Your title, written the same way everywhere. It is the job title search
+  # engines and AI tools are given (see `about`).
+  role: AI Growth Engineer
+  # Who you are, for search engines and AI tools to quote: two or three
+  # sentences about you, by name. It is in the home page's text (read out by
+  # screen readers, not drawn on the picture) and in the structured data of
+  # every page. Keep it to what the About page backs up.
+  about: >-
+    Sarwech Shar is an AI Growth Engineer in London who builds and grows AI
+    products. He was a growth engineer at VEED, an AI video creation platform,
+    from March 2025 to December 2026. He co-founded Nocodelytics, analytics for
+    Webflow sites, which was acquired in 2023, and runs side projects including
+    Space Bandits, a directory of space startups.
+  # The same in your own words: the opening lines of the About page.
+  bio: >-
+    I'm an AI Growth Engineer in London. I build and grow AI products. Until
+    December 2026 I was a growth engineer at VEED, an AI video creation
+    platform, and before that I co-founded Nocodelytics, analytics for Webflow
+    sites, which was acquired in 2023.
+  # One short line on what you're open to: under the bio on the About page, and
+  # the AI version of you says it if asked. "" says nothing about it.
+  # e.g. availability: Open to new roles in AI product and growth engineering.
+  availability: ""
+  # Your one-liner, the headline of the home page. The last two words are set
+  # in italics.
+  headline: I build and grow AI products.
+  # A little more about you. Not on the page; the AI version of you knows it.
+  # Markdown links work: [text](https://…)
+  intro:
+    - >-
+      I like the zero-to-one part: experiments, indie projects, shipping fast.
+    - >-
+      I build and grow things myself. I write the code, ship it and run the
+      growth, rather than designing experiments and handing them to someone
+      else to build.
+  # Where to find you, in the order they are listed everywhere.
+  links:
+    - label: X
+      url: https://x.com/starwardshar
+    - label: LinkedIn
+      url: https://www.linkedin.com/in/sarwech
+    - label: Calendly
+      url: https://calendly.com/sarwech/30min
+    - label: Email
+      url: mailto:hello@sarwech.com
+    - label: GitHub
+      url: https://github.com/sarwech
+
+# ── The office (home page) ───────────────────────────────────────────────────
+# The home page is one photograph of you at your desk, with things you're into
+# around you. Everything that depends on the photograph is in this block, so a
+# new photograph only needs new numbers here.
+#
+# Positions are in percent of the picture: `x` from its left edge, `y` from its
+# top. `npm run dev`, then /lab/office/ shows the picture with a grid, every
+# position below and the pointer's own position, for reading the numbers off.
+office:
+  # The photographs, without their size or file type. They are made from
+  # scripts/office/plates/ by `node scripts/office/build-plates.mjs`.
+  plates:
+    day: /office/desk-day
+    # The same desk in the evening, lined up with the day one. Visitors whose
+    # own clock says 19:00 to 06:00 see the page fade to it and the words turn
+    # cream. "" for none.
+    evening: /office/desk-evening
+  # What the photograph shows, for people who can't see it.
+  alt: Sarwech at his desk by a sunlit window, with a laptop, a keyboard, a loop station and a small TV, and a radio and a row of books on the shelves behind him.
+  # Your head. `x`/`y`: the middle of your face (phones centre the picture on
+  # it). `top`: the top of your hair; `bottom`: under your chin. On phones the
+  # headline ends above the first and the chat starts below the second.
+  subject: { x: 56.6, y: 37, top: 23, bottom: 49 }
+  # The empty wall to your left, where the headline and the prompt box go: how
+  # far right they may reach. `head` is beside your head, `arm` beside your arm.
+  wall: { head: 42, arm: 40.5 }
+  # Your face, alive: it blinks, glances around, follows the pointer and moves
+  # its mouth when the AI version of you speaks. It is a square of the
+  # photograph redrawn in many poses (scripts/face/README.md), laid exactly
+  # over your head. `x`/`y`: the square's left and top; `side`: its side, in
+  # percent of the picture's WIDTH. Nothing else on the page is placed by it.
+  face:
+    x: 45.31
+    y: 13.89
+    side: 22.92
+    # The frames, for the day and for the evening picture. day: "" for none
+    # (the photograph alone).
+    atlas:
+      day: /face/manifest.json
+      evening: /face-evening/manifest.json
+    # How far it may look, in degrees either way. Kept small: the rest of you
+    # in the photograph doesn't move.
+    gaze: { yaw: 12, pitch: 8 }
+    # The frames also carry your neck, collar and the inner part of your
+    # shoulders along when your head moves (LivePortrait does that; the far
+    # ends of your shoulders stay). `drift` is how far, in frame pixels per
+    # degree: of pitch, downwards (measured: 1.25), and of yaw, to the right
+    # (measured: -1, i.e. to the left). Each frame is drawn back by that much.
+    # Only the pitch is taken out: drawing a frame sideways would move the wall
+    # slats behind your head, which show. So when you look to the side, your
+    # collar goes a few pixels the other way with your neck, as in the frames.
+    drift: { yaw: 0, pitch: 1.25 }
+    # What is taken from the frames; everything around it is the photograph.
+    # `outline` is in percent of the square, clockwise from the top of your
+    # hair: outside your hair and ears by a little, then down each side to
+    # cross your shoulders close to your neck, and along the bottom over plain
+    # jumper. So your head, neck and collar always come from the same frame and
+    # belong together; the join lies where frames and photograph agree. (It
+    # used to run under your chin, through the neck: your head then slid about
+    # on a neck that stayed.) `soft` is how soft its edge is (percent of the
+    # square).
+    mask:
+      soft: 1
+      outline: [
+        [50, 18.5], [60, 19.5], [68, 23], [74, 29], [78.5, 37], [79.5, 46], [77.5, 55],
+        [74.5, 62], [73.5, 68], [77, 72.5], [81.5, 76.5], [81.5, 97], [17.5, 97], [17.5, 77.5],
+        [25.5, 72.5], [22.5, 66], [22, 57], [21, 46], [22, 36], [26, 28], [32, 22.5], [40, 19.5],
+      ]
+    # A video face (talk with clips made by fal, the server's AVATAR_VIDEO): the
+    # square of the photograph it fills. It must be the square the stills in
+    # public/avatar/ were cut from (scripts/avatar/README.md): your head and both
+    # shoulders, down to above your crossed arms. `x` and `side` in percent of
+    # the picture's width, `y` of its height. Leave it out for none.
+    video: { x: 40.625, y: 10.185, side: 31.25 }
+  # A small line at the bottom left ("" for none: the dots speak for themselves).
+  hint: ""
+  # The lamp. Pressing it switches the room between day and evening, whatever
+  # the visitor's clock says: a gimmick, so it has no dot. `x`/`y`: the top
+  # left corner of the part of the picture to press; `w`/`h`: its size.
+  lamp: { x: 89.5, y: 40, w: 7.5, h: 30 }
+  # A clock on the wall that shows the time where you are. `x`/`y`: its middle;
+  # `size`: its width in percent of the picture's WIDTH. `phone` is its place
+  # in upright windows (phones), which see only the wall next to you. `zone` is
+  # your time zone (an IANA name) and `label` the word on the dial.
+  clock:
+    x: 49.4
+    y: 10
+    size: 7.4
+    phone: { x: 45.6, y: 29, size: 6.2 }
+    zone: Europe/London
+    label: London
+  # The things around you, each a dot on the picture with a label.
+  # `x`/`y`: the middle of the object. `side`: the side its label opens on.
+  # Then exactly one of:
+  #   ask: "…"     asks the AI version of you this question
+  #   prompt: true moves in on you and opens up the prompt box, ready to ask
+  #   menu: true   opens the quick menu (⌘K)
+  #   about: true  opens About over the room (and is a link to /about/)
+  #   toy: <slug>  opens that toy from `fun:` below, without leaving the page
+  #   tv: true     opens the TV (`tv:` below; "soon" while that list is empty)
+  #   shelf: true  zooms in on the bookshelf (`shelf` and `books:` below; the
+  #                dot is left out while the close-up or a book's box is missing)
+  #   soon: true   not made yet: the label says "soon" and it can't be clicked
+  props:
+    - { id: me, label: Me, note: ask me a question, x: 57.3, y: 61, side: right, prompt: true }
+    - { id: keyboard, label: Keyboard, note: quick links, x: 55, y: 84.4, side: right, menu: true }
+    - { id: laptop, label: Laptop, note: about me, x: 16.5, y: 75, side: right, about: true }
+    - { id: radio, label: Radio, note: my favourite podcasts, x: 78.3, y: 18.5, side: left, toy: podcasts }
+    - { id: books, label: Books, note: what I've loved reading, x: 81, y: 32, side: left, shelf: true }
+    - { id: tv, label: TV, note: things I love to watch or play, x: 80.5, y: 69, side: left, tv: true }
+    - { id: loops, label: Loop station, note: make a beat, x: 83, y: 82, side: left, toy: loops }
+    - { id: journal, label: Journal, note: leave a note, x: 80, y: 90, side: left, toy: journal }
+  # The bookshelf. `region` is the part of the photograph the page zooms in on.
+  # `plates` are sharp close-ups of exactly that part, day and evening (made
+  # like the photographs above), which fade in once the zoom has landed.
+  # day: "" switches the bookshelf off. `also` lists the other things in the
+  # close-up that open (the radio on the top shelf): `prop` is the prop's id
+  # above, and x/y/w/h the part of the close-up to press, in percent of it.
+  # Pressing one goes straight from the shelf to that thing.
+  shelf:
+    region: { x: 65.08, y: 11.71, w: 30.26, h: 30.28 }
+    plates:
+      day: /office/shelf-day
+      evening: /office/shelf-evening
+    also:
+      - { prop: radio, x: 30.5, y: 2, w: 26, h: 31.5 }
+  # The TV. Pressing its dot moves the photograph in on the real set, and the
+  # trailers (`tv:` further down) play on its own screen. `region` is the part
+  # of the photograph the page moves in on, and `plates` sharp close-ups of
+  # exactly that part, day and evening (day: "" switches the TV off). The rest
+  # is in percent of that close-up:
+  #   set     the whole set: what a wide window frames
+  #   tube    its screen and knobs: what an upright window (a phone) frames
+  #   screen  the four corners of the glass, clockwise from the top left: the
+  #           video is laid exactly on them (the set stands at an angle)
+  #   round   how round the glass's corners are (percent of its width)
+  #   knobs   the two dials: the upper one goes on to the next channel, the
+  #           lower one back. `r` is how far around each one a press counts
+  #           (percent of the close-up's width).
+  tv:
+    region: { x: 67.29, y: 50, w: 28.02, h: 36.02 }
+    plates:
+      day: /office/tv-day
+      evening: /office/tv-evening
+    set: { x: 25.3, y: 30.5, w: 50.3, h: 48 }
+    tube: { x: 29.3, y: 34.5, w: 39.4, h: 37 }
+    screen: [[30.9, 37.6], [56.7, 39.6], [56.4, 69.15], [30.9, 66.5]]
+    round: 9
+    knobs:
+      next: { x: 64, y: 43, r: 2.9 }
+      back: { x: 63.9, y: 50.9, r: 2.9 }
+
+# ── Now ──────────────────────────────────────────────────────────────────────
+# Where you work now. Empty: the About page has no "Now" (the side projects
+# still show), and the structured data names no employer.
+now: []
+
+# ── Side projects ────────────────────────────────────────────────────────────
+# No dates here: just title, one line and a link.
+side:
+  - title: Space Bandits
+    description: A hand-curated directory of space startups, with founder interviews.
+    url: https://spacebandits.io
+
+  - title: Supareels
+    description: Free, hand-curated HD b-roll clips. No watermark, no signup.
+    url: https://supareels.com
+
+  - title: imagetogif
+    description: Private, in-browser image tools. Convert to GIF, remove backgrounds, upscale.
+    url: https://imagetogif.com
+
+  - title: MacGamesList
+    description: Which games run on your Mac, and how to play them.
+    url: https://macgameslist.com
+
+  - title: Birdbanner
+    description: "Make a Twitter banner in seconds. #3 Day Rank on Product Hunt, launched February 2nd, 2024."
+    url: https://www.producthunt.com/products/birdbanner
+
+# ── Past ─────────────────────────────────────────────────────────────────────
+# `highlights`: a few lines on what you did there, shown under it. Public
+# things only: never revenue, users, conversion or any other internal figure.
+past:
+  - title: VEED
+    role: Growth engineer
+    description: AI video creation platform.
+    url: https://www.veed.io
+    start: "2025-03"
+    end: "2026-12"
+    highlights:
+      - Pitched and helped build AI Playground, which became one of VEED's fastest-growing products and won two awards at the company offsite.
+      - Led a team of 7 on the homepage redesign.
+      - Built and launched the AI headshot generator solo.
+      - Led the AI onboarding redesign for new and returning users.
+      - Built monetisation into VEED AI, VEED's video editing agent.
+      - Started a virality project with the CEO and head of product.
+
+  - title: Freelance
+    description: Product and growth engineering for clients including Lightful, EVA England, Space and Filament.
+    start: "2023-05"
+    end: "2025-03"
+
+  - title: Nocodelytics
+    tag: Sold
+    description: Analytics for Webflow sites, co-founded with Florian Herrengt.
+    url: https://www.nocodelytics.com
+    start: "2020-06"
+    end: "2023-05"
+
+  - title: Lightful
+    role: Business analyst, then junior developer
+    description: Taught myself to code and moved from analysis into engineering.
+    url: https://lightful.com
+    start: "2017-09"
+    end: "2020-03"
+
+# ── Judging & community ──────────────────────────────────────────────────────
+# Judging, mentoring and talks. Like the lists above, but a date is optional
+# ("2026-11-28" shows the day too).
+community:
+  - title: GTM Sprint 2026
+    role: Judge and mentor
+    description: Momentum Mill, London.
+    date: "2026-11"
+
+  - title: Build Circuit hackathon
+    role: Judge, Voice + Video Agents track
+    description: Deen Developers, London. Also brought VEED and ElevenLabs on as partners.
+    date: "2026-11-28"
+
+  - title: Internal talks on building with AI agents
+
+# ── Mentions ─────────────────────────────────────────────────────────────────
+# Interviews and mentions.
+press:
+  - title: Fake Mayo, on Birdbanner
+    tag: Article
+    url: TODO
+    date: "2024-02"
+
+  - title: "NoCode Wealth, E174"
+    tag: Podcast
+    url: TODO
+    date: "2022-07"
+
+  - title: "Interplanetary Podcast #150: Space Bandits"
+    tag: Podcast
+    url: TODO
+    date: "2019-09"
+
+# ── Fun ──────────────────────────────────────────────────────────────────────
+# Small 3D toys at /fun/<slug>/, shown as a carousel on /fun/.
+# Adding one is one entry. `status: live` links to its page (which lives in
+# src/pages/fun/<slug>/, plus a preview in src/scripts/fun/previews.ts);
+# `soon` shows a "Soon" card.
+fun:
+  - title: Loop station
+    slug: loops
+    description: Beatbox, sing, hum or play the keys into four little loops.
+    status: live
+    date: "2026-11"
+
+  - title: My Favourite Podcasts
+    slug: podcasts
+    description: Tune a little radio to my favourite podcasts.
+    status: live
+    date: "2026-11"
+
+  - title: Journal
+    slug: journal
+    description: Flip through a scrappy travel journal, and leave a line of your own.
+    status: live
+    date: "2026-11"
+
+  - title: Setup glow-up
+    slug: setup
+    description: Upload your webcam view, get a better setup with real products.
+    status: soon
+    date: "2026"
+
+# ── The TV ───────────────────────────────────────────────────────────────────
+# The TV on the desk plays trailers of things you love. One entry per channel,
+# in the order they come up. `kind` is film, show or game. `youtube` is the
+# video's id (the part after "watch?v="). Use an upload by the studio, the
+# broadcaster or the publisher, and check it plays on other sites: some
+# trailers (age-restricted ones) only play on YouTube itself.
+# scripts/office/trailers.md says how each of these was checked.
+# An empty list (`tv: []`) turns the TV into a "soon".
+tv:
+  - { title: True Detective, kind: show, youtube: fVQUcaO4AvE }
+  # The 2006 series has no trailer on a BBC channel: this is Planet Earth II's.
+  - { title: Planet Earth, kind: show, youtube: c8aFcHFu8QM }
+  # A Spacetime Odyssey (2014).
+  - { title: Cosmos, kind: show, youtube: Fm4UV5_HsPA }
+  - { title: Interstellar, kind: film, youtube: 2LqzF5WauAw }
+  - { title: The Matrix, kind: film, youtube: D4eJx-0g3Do }
+  - { title: Sunshine, kind: film, youtube: RrWuwVfqRYc }
+  # The Fellowship of the Ring.
+  - { title: The Lord of the Rings, kind: film, youtube: NYBKfdJOsRQ }
+  # Master Collection Vol. 1.
+  - { title: Metal Gear Solid, kind: game, youtube: YzVmCjrzhv4 }
+  # Legendary Edition.
+  - { title: Mass Effect, kind: game, youtube: n8i53TtQ6IQ }
+  # Enhanced Edition.
+  - { title: "Baldur's Gate II", kind: game, youtube: tONHtATupkw }
+  # Firaxis' own look back at it: no trailer of it is on an official channel.
+  - { title: Civilization IV, kind: game, youtube: zgwDKdX8QTc }
+
+# ── Books ────────────────────────────────────────────────────────────────────
+# The books on the shelf behind you, in shelf order. Visitors zoom in on the
+# shelf, hover a book to see its front cover and name, and click through to its
+# Goodreads page. `goodreads` is the book's own page there. `cover` is its
+# front cover: put <name>.jpg in scripts/office/covers/, run
+# `node scripts/office/build-plates.mjs covers`, and name it here as
+# /office/books/<name>.webp ("" shows the name alone). `box` is where the book
+# stands in the close-up picture (office.shelf.plates): [x, y, width, height]
+# in percent of that picture ([] if not measured yet). The bookshelf only opens
+# once the close-up is set and every book and series has its box.
+books:
+  - title: Zero to One
+    author: Peter Thiel
+    goodreads: https://www.goodreads.com/book/show/18050143-zero-to-one
+    box: [24.9, 48.47, 3.15, 39.49]
+  - title: Elon Musk
+    author: Ashlee Vance
+    goodreads: https://www.goodreads.com/book/show/25541028-elon-musk
+    box: [28.05, 47.45, 3.52, 40.51]
+  - title: Sapiens
+    author: Yuval Noah Harari
+    goodreads: https://www.goodreads.com/book/show/23692271-sapiens
+    box: [31.56, 46.99, 4.3, 40.97]
+  - title: Steve Jobs
+    author: Walter Isaacson
+    goodreads: https://www.goodreads.com/book/show/11084145-steve-jobs
+    box: [35.86, 46.39, 4.71, 41.57]
+  - title: Project Hail Mary
+    author: Andy Weir
+    goodreads: https://www.goodreads.com/book/show/54493401-project-hail-mary
+    box: [40.57, 46.76, 4.27, 41.2]
+  - title: Mythos
+    author: Stephen Fry
+    goodreads: https://www.goodreads.com/book/show/35074096-mythos---the-greek-myths-retold
+    box: [44.84, 47.55, 3.28, 40.42]
+  - title: The Autobiography of Malcolm X
+    author: Malcolm X, as told to Alex Haley
+    goodreads: https://www.goodreads.com/book/show/92057.The_Autobiography_of_Malcolm_X
+    box: [48.12, 48.98, 4.04, 38.98]
+  - title: Hatchet
+    author: Gary Paulsen
+    goodreads: https://www.goodreads.com/book/show/50.Hatchet
+    box: [52.16, 49.31, 2.55, 38.66]
+  - title: Shadow of the Minotaur
+    author: Alan Gibbons
+    goodreads: https://www.goodreads.com/book/show/1068972.Shadow_of_the_Minotaur
+    box: [54.71, 48.89, 4.38, 39.07]
+  - title: Can't Hurt Me
+    author: David Goggins
+    goodreads: https://www.goodreads.com/book/show/41721428-can-t-hurt-me
+    box: [59.09, 48.15, 3.65, 39.81]
+  - title: Man's Search for Meaning
+    author: Viktor E. Frankl
+    goodreads: https://www.goodreads.com/book/show/4069.Man_s_Search_for_Meaning
+    box: [62.73, 48.33, 2.55, 39.63]
+
+# Series stand on the shelf as one box set each, never as single volumes.
+# `goodreads` is the series' page, and the cover is the first volume's.
+series:
+  - title: The Expanse
+    author: James S. A. Corey
+    goodreads: https://www.goodreads.com/series/56399-the-expanse
+    box: [65.29, 47.45, 6.2, 40.51]
+  - title: The Witcher
+    author: Andrzej Sapkowski
+    goodreads: https://www.goodreads.com/series/40911-the-witcher
+    box: [71.48, 47.69, 4.69, 40.28]
+  - title: Dungeon Crawler Carl
+    author: Matt Dinniman
+    goodreads: https://www.goodreads.com/series/309211-dungeon-crawler-carl
+    box: [76.17, 47.45, 5.21, 40.51]
+
+# ── Talk to me ───────────────────────────────────────────────────────────────
+# The home page's main action: visitors talk to an AI version of you, in your
+# voice, a handful of questions a day. What it knows beyond this file lives in
+# src/data/agent.md.
+talk:
+  # false takes the prompt box and the mic off the home page (the photograph,
+  # the headline and the things around you stay).
+  enabled: true
+  # What the mic button is called (screen readers, and the quick menu).
+  title: Talk to me
+  # A tiny line under the prompt box ("" for none).
+  hint: ""
+  # Not used by the home page (its face is `office.face` above). /lab/avatar/
+  # reads them: an animated face (a manifest in public/), or a LAM avatar zip.
+  face: /face/manifest.json
+  avatar: ""
+  # Live answers: the mic as well as the field, each answer written and
+  # spoken as it's asked (it costs money per question). false: the field stays,
+  # the questions below play answers made ahead of time, and anything else
+  # is told that those are the only ones for now. The server has its own
+  # switch too (TALK_LIVE on Railway, off unless set to "on").
+  live: false
+  # The questions the prompt bar offers while live is false (up to 6), each
+  # with its answer, said in my voice. The speech is made ahead of time: after
+  # changing these, run (or ask Claude to run)
+  #   node scripts/talk/run.mjs scripts/talk/answers.ts
+  # which makes what changed into public/talk/answers/. Until then a changed
+  # answer or a new question isn't shown (its old speech is never played).
+  answers:
+    - q: What are you building at the moment?
+      a: >-
+        Until December 2026 I was a growth engineer at VEED, the AI video
+        platform. Now I'm exploring what's next in AI product and growth. On the
+        side, there's Space Bandits, a directory of space startups I've run
+        since 2018, and Supareels, free b-roll clips.
+    - q: What's an AI Growth Engineer?
+      a: >-
+        It means I build the growth experiments myself. I write the code, ship
+        it and run the growth, rather than designing experiments and handing
+        them to someone else to build. And I do it on AI products.
+    - q: What did you learn building Nocodelytics?
+      a: >-
+        That I'd been building the reports I thought mattered, when everyone
+        had their own questions about their own site. So I threw out weeks of
+        work and rebuilt the dashboard around metrics people choose themselves.
+        It was a big risk, and the new one was received well.
+    - q: How did you get into tech?
+      a: >-
+        I didn't start out in tech. I was a lawyer, then an analyst, then a
+        growth marketer. I taught myself to code while I was a business analyst
+        at Lightful, and moved into engineering there.
+    - q: Any advice for side projects?
+      a: >-
+        Talk to users early, ship something basic and improve it on their
+        feedback. Don't wait for the perfect version. Nocodelytics started as a
+        landing page, a waitlist and a prototype with three screens.
+    - q: Are you really Sarwech?
+      a: >-
+        No, I'm an AI version of Sarwech, with a clone of his voice. The real
+        one reads his email.
+  # Tappable questions for live answers (up to 4). They show in the chat until
+  # the first question is asked (the prompt box itself is one slim line).
+  suggestions:
+    - What are you building at the moment?
+    - What have you learned growing AI products?
+    - I'm working on something. Can I tell you about it?
+  # The card a visitor gets when they have used the day's prompts (ten by
+  # default: TALK_MAX_TURNS on the server; nothing says so until then).
+  # `links` are labels from profile.links above, in the order they are shown.
+  outro:
+    title: That's all I can answer here today.
+    # When every question offered has been asked (answers made ahead of time).
+    asked: That's everything I can answer here.
+    body: The real me is easy to find.
+    links: [X, LinkedIn, Calendly, Email]

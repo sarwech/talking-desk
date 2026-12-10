@@ -1,0 +1,50 @@
+---
+/**
+ * About, at its own address: for links, search engines and browsers without
+ * JavaScript. It looks as it does over the home page, where the name plate on
+ * the desk opens it in place: the same pane of dark glass, here over a still of
+ * the same photograph. Closing it (the button, or Esc) goes to the home page.
+ */
+import Base from '../../layouts/Base.astro';
+import AboutSheet from '../../components/AboutSheet.astro';
+import { plate, plateSrcset, plateUrl, site } from '../../lib/site';
+import { snippet } from '../../lib/schema';
+
+const dayPath = site.office.plates.day;
+const day = plate(dayPath);
+// A still behind a pane: it needn't be sharp, so never the widest files.
+const sizes = '(max-aspect-ratio: 6/5) 60vh, 70vw';
+---
+
+<Base title="About" description={site.profile.about ? snippet(site.profile.about) : `What ${site.profile.name} is working on now, and before.`} full bare themeColor={day.colour}>
+  <div class="about-page">
+    <picture class="about-room" style={`background:${day.colour} url(${day.placeholder}) center / cover`}>
+      <source type="image/avif" srcset={plateSrcset(dayPath, 'avif')} sizes={sizes} />
+      <source type="image/webp" srcset={plateSrcset(dayPath, 'webp')} sizes={sizes} />
+      <img src={plateUrl(dayPath, day.fallback, 'jpg')} alt="" width={day.width} height={day.height} decoding="async" />
+    </picture>
+    <article class="sheet-panel glass" aria-labelledby="about-title">
+      <a class="sheet-close" href="/" aria-label="Close: to the home page" data-about-home>
+        <span class="sheet-close-key" aria-hidden="true">esc</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+      </a>
+      <div class="sheet-body" tabindex="-1" data-about-body>
+        <AboutSheet level={1} />
+      </div>
+    </article>
+  </div>
+</Base>
+
+<script>
+  // Esc puts the pane away here too: that is the home page. (Not while the quick menu is open: Esc is its.)
+  const home = document.querySelector<HTMLAnchorElement>('[data-about-home]');
+  if (home) {
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      location.assign(home.href);
+    });
+    // The text has the keyboard, so the arrow keys read down it.
+    document.querySelector<HTMLElement>('[data-about-body]')?.focus({ preventScroll: true });
+  }
+</script>

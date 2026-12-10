@@ -1,0 +1,21 @@
+node_modules
+dist
+.astro
+.git
+.github
+.vscode
+.DS_Store
+.env
+.env.*
+!.env.example
+npm-debug.log*
+Dockerfile
+.dockerignore
+
+# not needed to build or run the site
+docs
+test
+test-results
+playwright-report
+public/avatar-dev
+data

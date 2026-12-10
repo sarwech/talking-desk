@@ -1,0 +1,35 @@
+# build output
+dist/
+.astro/
+
+# dependencies
+node_modules/
+
+# logs
+npm-debug.log*
+
+# environment
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+
+# local-only avatar assets for development (real avatar goes in public/avatar/)
+public/avatar-dev/
+# test artifacts
+test-results/
+playwright-report/
+
+# MediaPipe models for scripts/office/headswap.py (downloaded, see its README)
+scripts/office/models/
+
+# journal entries written by a local server (JOURNAL_DIR default)
+/data/
+
+# your face's working copy and the face scripts' cache
+scripts/face/source.jpg
+scripts/face/.cache/

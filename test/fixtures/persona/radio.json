@@ -1,0 +1,112 @@
+{
+  "stations": [
+    {
+      "id": "napkin-math",
+      "name": "Napkin Math",
+      "by": "Sabba Keynejad & Charlie Ward",
+      "feed": "https://feeds.transistor.fm/napkin-math",
+      "appleId": 1798386193
+    },
+    {
+      "id": "startalk",
+      "name": "StarTalk",
+      "by": "Neil deGrasse Tyson",
+      "feed": "https://feeds.simplecast.com/4T39_jAj",
+      "appleId": 325404506
+    },
+    {
+      "id": "acquired",
+      "name": "Acquired",
+      "by": "Ben Gilbert & David Rosenthal",
+      "feed": "https://feeds.transistor.fm/acquired",
+      "appleId": 1050462261
+    },
+    {
+      "id": "indie-hackers",
+      "name": "Indie Hackers",
+      "by": "Courtland & Channing Allen",
+      "feed": "https://feeds.transistor.fm/the-indie-hackers-podcast",
+      "appleId": 1206165808
+    },
+    {
+      "id": "indie-bites",
+      "name": "Indie Bites",
+      "by": "James McKinven",
+      "feed": "https://feeds.transistor.fm/indie-bites",
+      "appleId": 1530577069
+    },
+    {
+      "id": "explorers",
+      "name": "The Explorers",
+      "dial": "Explorers",
+      "by": "Matt Breen",
+      "feed": "https://feeds.megaphone.fm/ADL4434397541",
+      "appleId": 1161063301
+    },
+    {
+      "id": "invest-like-the-best",
+      "name": "Invest Like the Best",
+      "dial": "Invest Best",
+      "by": "Patrick O'Shaughnessy",
+      "feed": "https://feeds.megaphone.fm/CLS2859450455",
+      "appleId": 1154105909
+    },
+    {
+      "id": "founders",
+      "name": "Founders",
+      "by": "David Senra",
+      "feed": "https://feeds.megaphone.fm/DSLLC6297708582",
+      "appleId": 1141877104
+    },
+    {
+      "id": "take-over-the-world",
+      "name": "How to Take Over the World",
+      "dial": "Take Over",
+      "by": "Ben Wilson",
+      "feed": "https://feeds.megaphone.fm/ATHLLC5883700320",
+      "appleId": 1333158713
+    },
+    {
+      "id": "saas-podcast",
+      "name": "The SaaS Podcast",
+      "dial": "SaaS Podcast",
+      "by": "Omer Khan",
+      "feed": "https://feeds.transistor.fm/the-saas-podcast-real-lessons-on-growing-profitable-saas",
+      "appleId": 916927819
+    },
+    {
+      "id": "casual-space",
+      "name": "Casual Space",
+      "by": "Beth Mund",
+      "feed": "https://rss.libsyn.com/shows/137042/destinations/850298.xml",
+      "appleId": 1440555677
+    },
+    {
+      "id": "interplanetary",
+      "name": "Interplanetary Podcast",
+      "dial": "Interplanetary",
+      "by": "Matthew Russell",
+      "feed": "https://feeds.soundcloud.com/users/soundcloud:users:210527670/sounds.rss",
+      "appleId": 1097505801
+    },
+    {
+      "id": "triple-click",
+      "name": "Triple Click",
+      "by": "Kirk Hamilton, Maddy Myers & Jason Schreier",
+      "feed": "https://feeds.simplecast.com/6WD3bDj7",
+      "appleId": 1507834679
+    },
+    {
+      "id": "serial",
+      "name": "Serial",
+      "by": "Sarah Koenig · Season 1",
+      "feed": "https://feeds.simplecast.com/PpzWFGhg",
+      "appleId": 917918570,
+      "pin": {
+        "guid": "2 at http://serialpodcast.org",
+        "title": "^Serial S01\\b.*\\bEp\\.?\\s*1:",
+        "flags": "i"
+      }
+    }
+  ]
+}

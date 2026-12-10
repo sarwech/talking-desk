@@ -1,0 +1,110 @@
+---
+/**
+ * What About says: who he is, what he does now, the side projects, what came
+ * before, the judging and talks he has given his time to, and where he has
+ * been mentioned (all from persona/site.yaml).
+ *
+ * It is shown in two places and written once, here:
+ * - over the home page: the name plate on the desk opens it in place
+ *   (Office.astro, src/scripts/office/about.ts);
+ * - at /about/: its own address, for links, search engines and browsers
+ *   without JavaScript (src/pages/about/index.astro).
+ */
+import Section from './Section.astro';
+import Timeline from './Timeline.astro';
+import { site, visible, href, isExternal, hasArchive } from '../lib/site';
+
+interface Props {
+  /** The level of the "About" heading: 1 on its own page, 2 over the home page, which has an h1 of its own. */
+  level?: 1 | 2;
+  /** Put before every id in here, so that they stay unique on a page that has other things on it. */
+  prefix?: string;
+}
+const { level = 1, prefix = '' } = Astro.props;
+const Title = `h${level}` as 'h1' | 'h2';
+const sub = (level + 1) as 2 | 3;
+
+// Sections come in this order, and only when they have something to show.
+const now = visible(site.now);
+const side = visible(site.side);
+const past = visible(site.past);
+const community = visible(site.community);
+const press = visible(site.press);
+---
+
+<header class="page-head">
+  <Title class="page-title" id={`${prefix}about-title`}>About</Title>
+  {site.profile.bio && <p class="lede">{site.profile.bio}</p>}
+  {site.profile.availability && <p class="lede lede-open">{site.profile.availability}</p>}
+</header>
+
+{
+  now.length > 0 && (
+    <Section id={`${prefix}now`} title="Now" level={sub}>
+      <Timeline items={now} />
+    </Section>
+  )
+}
+
+{
+  side.length > 0 && (
+    <Section id={`${prefix}side`} title="Side projects" level={sub}>
+      <ol class="rows" role="list">
+        {side.map((item) => {
+          const url = href(item);
+          return (
+            <li class="row">
+              <div class="row-main">
+                <p class="row-head">
+                  {url ? (
+                    <a class:list={['row-title', { external: isExternal(url) }]} href={url}>
+                      {item.title}
+                    </a>
+                  ) : (
+                    <span class="row-title">{item.title}</span>
+                  )}
+                </p>
+                {item.description && <p class="row-sub">{item.description}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </Section>
+  )
+}
+
+{
+  past.length > 0 && (
+    <Section id={`${prefix}past`} title="Past" level={sub}>
+      <Timeline items={past} />
+    </Section>
+  )
+}
+
+{
+  community.length > 0 && (
+    <Section id={`${prefix}community`} title="Judging & community" level={sub}>
+      <Timeline items={community} />
+    </Section>
+  )
+}
+
+{
+  press.length > 0 && (
+    <Section id={`${prefix}mentions`} title="Mentions" level={sub}>
+      <Timeline items={press} />
+    </Section>
+  )
+}
+
+{
+  hasArchive && (
+    <p class="row-more">
+      <a href="/archive/">
+        <span>{site.archive.label}</span>
+        <span aria-hidden="true">→</span>
+      </a>
+    </p>
+  )
+}

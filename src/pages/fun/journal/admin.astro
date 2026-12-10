@@ -1,0 +1,324 @@
+---
+/**
+ * The journal's moderation queue, for the owner. Not linked from anywhere and
+ * not indexed. It holds nothing itself: with the admin token (the
+ * JOURNAL_ADMIN_TOKEN variable on the server, typed in here and kept for this
+ * tab only) it asks /api/journal/admin/entries/ for what is waiting and what
+ * is in the book, and sends back approve, reject or delete.
+ */
+import Base from '../../../layouts/Base.astro';
+---
+
+<Base title="Journal queue" description="Approve what visitors have left in the journal.">
+  <meta slot="head" name="robots" content="noindex, nofollow" />
+  <section class="ja" data-admin>
+    <h1>Journal queue</h1>
+
+    <form class="ja-key" data-key-form>
+      <label for="ja-token">Admin token</label>
+      <div class="ja-row">
+        <input id="ja-token" type="password" autocomplete="off" spellcheck="false" required data-token />
+        <button type="submit">Open</button>
+      </div>
+      <p class="ja-hint">The value of <code>JOURNAL_ADMIN_TOKEN</code> on the server. It stays in this tab and is forgotten when you close it.</p>
+    </form>
+
+    <p class="ja-status" role="status" data-status></p>
+
+    <div data-lists hidden>
+      <p class="ja-mode" data-mode></p>
+      <h2>Waiting <span data-count="pending"></span></h2>
+      <ul class="ja-list" data-pending></ul>
+      <p class="ja-none" data-none="pending" hidden>Nothing is waiting.</p>
+
+      <h2>In the journal <span data-count="published"></span></h2>
+      <ul class="ja-list" data-published></ul>
+      <p class="ja-none" data-none="published" hidden>Nothing has been glued in yet.</p>
+
+      <p><button type="button" class="ja-quiet" data-forget>Forget the token</button></p>
+    </div>
+  </section>
+</Base>
+
+<script>
+  // A script in a file of its own once built (astro.config.mjs): the site's policy runs no inline script.
+  import { inkSvg, type Ink } from '../../../scripts/journal/ink';
+
+  interface AdminEntry {
+    id: string;
+    /** Signed by notes from before they were written on the page. Empty otherwise: a visitor who signs writes a name in the words. */
+    name: string;
+    from: string;
+    /** Its words. A note written on the page also has them in `blocks`, each where it was written: these are those, read down the page. */
+    message: string;
+    date: string;
+    /** What they drew, if anything. Only you can judge it: a note with a drawing always waits here. */
+    ink?: Ink;
+    status: 'pending' | 'published';
+    via: 'auto' | 'admin' | null;
+    /** When it last changed (a note saves itself as it is written): handed back when it is glued in, so that only the note you looked at goes in. */
+    seen: number;
+    changed: string;
+  }
+  interface AdminList {
+    moderation: 'open' | 'queue' | 'auto';
+    classifier: boolean;
+    pending: AdminEntry[];
+    published: AdminEntry[];
+  }
+
+  const API = '/api/journal/admin/entries/';
+  const KEY = 'journal:admin';
+  const root = document.querySelector<HTMLElement>('[data-admin]')!;
+  const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+  const keyForm = q<HTMLFormElement>('[data-key-form]');
+  const tokenInput = q<HTMLInputElement>('[data-token]');
+  const status = q('[data-status]');
+  const lists = q('[data-lists]');
+
+  let token = '';
+  try {
+    token = sessionStorage.getItem(KEY) ?? '';
+  } catch {
+    // No storage: the token is asked for on every visit.
+  }
+
+  const say = (text: string) => (status.textContent = text);
+
+  async function call(init?: RequestInit): Promise<Response> {
+    return fetch(API, { ...init, headers: { authorization: `Bearer ${token}`, accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}) } });
+  }
+
+  function row(e: AdminEntry): HTMLLIElement {
+    const li = document.createElement('li');
+    const words = document.createElement('p');
+    words.className = 'ja-words';
+    words.textContent = e.message;
+    const by = document.createElement('p');
+    by.className = 'ja-by';
+    const who = [e.name, e.from].filter(Boolean).join(', ') || 'a visitor';
+    const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    // A waiting note may still be being written: when it last changed says how settled it is.
+    const touched = e.status === 'pending' && e.changed && e.changed !== e.date ? ` · changed ${when(e.changed)}` : '';
+    by.textContent = `${who} · ${when(e.date)}${touched}${e.via === 'auto' ? ' · let in automatically' : ''}`;
+    const actions = document.createElement('p');
+    actions.className = 'ja-actions';
+    const button = (label: string, action: 'approve' | 'reject' | 'delete') => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.dataset.action = action;
+      b.addEventListener('click', () => void act(e, action, li));
+      return b;
+    };
+    if (e.status === 'pending') actions.append(button('Glue it in', 'approve'), button('Turn it down', 'reject'));
+    else actions.append(button('Take it out', 'delete'));
+    li.append(words);
+    if (Array.isArray(e.ink) && e.ink.length) {
+      // The drawing as it will be in the journal: pencil on paper, whatever the theme of this page.
+      const drawing = document.createElement('div');
+      drawing.className = 'ja-ink';
+      drawing.append(inkSvg(e.ink));
+      li.append(drawing);
+    }
+    li.append(by, actions);
+    return li;
+  }
+
+  async function act(e: AdminEntry, action: 'approve' | 'reject' | 'delete', li: HTMLLIElement) {
+    for (const b of li.querySelectorAll('button')) b.disabled = true;
+    try {
+      // Gluing in says which state of the note was looked at: if its writer has changed it since, it is not glued in.
+      const res = await call({ method: 'POST', body: JSON.stringify({ id: e.id, action, ...(action === 'approve' ? { seen: e.seen } : {}) }) });
+      if (res.status === 409) {
+        await load();
+        say('That note was changed after this page showed it. Here it is as it is now: have another look.');
+        return;
+      }
+      if (!res.ok) throw new Error(String(res.status));
+      await load();
+    } catch {
+      say("That didn't go through. Try again.");
+      for (const b of li.querySelectorAll('button')) b.disabled = false;
+    }
+  }
+
+  async function load() {
+    say('Opening…');
+    let res: Response;
+    try {
+      res = await call();
+    } catch {
+      say("Couldn't reach the server.");
+      return;
+    }
+    if (res.status === 503) return say('The server has no JOURNAL_ADMIN_TOKEN set, so there is no queue to open yet.');
+    if (res.status === 401) {
+      token = '';
+      try {
+        sessionStorage.removeItem(KEY);
+      } catch {
+        // Nothing was stored.
+      }
+      keyForm.hidden = false;
+      lists.hidden = true;
+      return say("That token isn't the server's.");
+    }
+    if (!res.ok) return say(`The server answered ${res.status}.`);
+    const data = (await res.json()) as AdminList;
+    try {
+      sessionStorage.setItem(KEY, token);
+    } catch {
+      // Asked for again next time.
+    }
+    keyForm.hidden = true;
+    lists.hidden = false;
+    say('');
+    q('[data-mode]').textContent =
+      data.moderation === 'open'
+        ? 'Every note goes up once it has been left alone for five minutes. Take down anything that should not be there.'
+        : data.moderation === 'auto'
+        ? data.classifier
+          ? 'Notes that pass the automatic check appear once they have been left alone for five minutes; the rest wait here.'
+          : 'Set to let notes in automatically, but there is no Claude key on the server, so every note waits here.'
+        : 'Every note waits here until you glue it in.';
+    for (const kind of ['pending', 'published'] as const) {
+      q(`[data-${kind}]`).replaceChildren(...data[kind].map(row));
+      q(`[data-count="${kind}"]`).textContent = data[kind].length ? `(${data[kind].length})` : '';
+      q(`[data-none="${kind}"]`).hidden = data[kind].length > 0;
+    }
+  }
+
+  keyForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    token = tokenInput.value.trim();
+    tokenInput.value = '';
+    if (token) void load();
+  });
+  q('[data-forget]').addEventListener('click', () => {
+    token = '';
+    try {
+      sessionStorage.removeItem(KEY);
+    } catch {
+      // Nothing was stored.
+    }
+    lists.hidden = true;
+    keyForm.hidden = false;
+    say('Forgotten.');
+  });
+  if (token) void load();
+</script>
+
+<style>
+  .ja {
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: 2rem 1rem 4rem;
+  }
+  .ja h1 {
+    margin: 0 0 1.5rem;
+    font-size: 2rem;
+    letter-spacing: -0.03em;
+  }
+  .ja h2 {
+    margin: 2rem 0 0.5rem;
+    font-size: 1.15rem;
+  }
+  .ja h2 span {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .ja label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+  }
+  .ja-row {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .ja input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.6rem;
+    background: var(--raised);
+    color: inherit;
+    font: inherit;
+  }
+  .ja button {
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 0.6rem;
+    background: var(--card);
+    color: inherit;
+    font: inherit;
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+  .ja button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .ja :global(button[data-action='approve']) {
+    border-color: transparent;
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .ja-hint,
+  .ja-mode,
+  .ja-none,
+  .ja-status {
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+  .ja-status:empty {
+    display: none;
+  }
+  .ja-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ja-list :global(li) {
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .ja-list :global(.ja-words) {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .ja-list :global(.ja-words:empty) {
+    display: none;
+  }
+  .ja-list :global(.ja-ink) {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0.5rem 0 0.4rem;
+    padding: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: #eee1c4;
+  }
+  .ja-list :global(.ja-ink svg) {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    max-height: 24rem;
+  }
+  .ja-list :global(.ja-by) {
+    margin: 0.2rem 0 0.6rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .ja-list :global(.ja-actions) {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0;
+  }
+  .ja-quiet {
+    margin-top: 2rem;
+  }
+</style>

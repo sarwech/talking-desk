@@ -1,0 +1,20 @@
+---
+/**
+ * Light/dark switch. The knob's position comes from the theme tokens, so it is
+ * right before any script runs; src/scripts/menu.ts handles the click and keeps
+ * aria-pressed in step.
+ */
+---
+
+<button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false" title="Toggle theme" data-theme-toggle>
+  <span class="theme-track" aria-hidden="true">
+    <span class="theme-knob">
+      <svg class="theme-sun" viewBox="0 0 24 24" focusable="false"
+        ><circle cx="12" cy="12" r="4"></circle><path
+          d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"
+        ></path></svg
+      >
+      <svg class="theme-moon" viewBox="0 0 24 24" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"></path></svg>
+    </span>
+  </span>
+</button>

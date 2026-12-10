@@ -1,0 +1,20 @@
+---
+interface Props {
+  id: string;
+  title: string;
+  /** Optional one-liner under the heading. */
+  note?: string;
+  /** The heading's level: 2 on a page, 3 where the section sits under an h2 (About over the home page). */
+  level?: 2 | 3;
+}
+const { id, title, note, level = 2 } = Astro.props;
+const Heading = `h${level}` as 'h2' | 'h3';
+---
+
+<section class="section" id={id} aria-labelledby={`${id}-title`}>
+  <header class="section-head">
+    <Heading class="section-title" id={`${id}-title`}>{title}</Heading>
+    {note && <p class="section-note">{note}</p>}
+  </header>
+  <slot />
+</section>

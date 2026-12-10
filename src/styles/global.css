@@ -1,0 +1,1483 @@
+/* The pane of smoked glass that the quick menu and About lie on. A file of its own, so the
+   teaser (src/pages/soon.astro) can be made of exactly the same glass and nothing else. */
+@import './glass.css';
+
+/* ── Tokens ─────────────────────────────────────────────────────────────── */
+/* Light by default; dark follows the system until the visitor picks one with
+   the toggle (public/theme.js sets data-theme on <html> before first paint). */
+/* Page-to-page transitions: Fun cards grow into their toy (matching view-transition-names). */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-group(*) {
+  animation-duration: 0.45s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+
+:root {
+  --bg: #faf5ef;
+  --fg: #2b211c;
+  /* A little darker than the palette's #8b7b70, for 4.5:1 on cream. */
+  --muted: #76665b;
+  --line: #ebdfd4;
+  --card: #f3ebe2;
+  --raised: #fffaf6;
+  /* Active menu row, toggle knob. */
+  --sel: #f8e7dd;
+  --knob: #fffaf6;
+  --accent: #e8573f;
+  /* Coral for small text (dates): the fill coral is only 3.3:1 on cream. */
+  --accent-text: #c4442c;
+  --shadow: 0 30px 80px -30px rgb(80 30 10 / 0.35), 0 2px 8px -2px rgb(80 30 10 / 0.08);
+  --backdrop: rgb(250 245 239 / 0.6);
+  --dark: 0;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  color-scheme: light;
+}
+
+/* The dark set appears twice (system preference, explicit choice); keep them in sync. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #1b1614;
+    --fg: #f3ebe4;
+    --muted: #a8998e;
+    --line: #2e2622;
+    --card: #241d1a;
+    --raised: #241e1b;
+    --sel: #382b26;
+    --knob: #4a3d37;
+    --accent: #f06a50;
+    --accent-text: #f06a50;
+    --shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7), 0 2px 8px -2px rgb(0 0 0 / 0.3);
+    --backdrop: rgb(27 22 20 / 0.6);
+    --dark: 1;
+    color-scheme: dark;
+  }
+}
+/* (And a page that lies over the room, .over-room, is dark whatever the theme: what is behind it is.) */
+:root[data-theme='dark'],
+:root.over-room {
+  --bg: #1b1614;
+  --fg: #f3ebe4;
+  --muted: #a8998e;
+  --line: #2e2622;
+  --card: #241d1a;
+  --raised: #241e1b;
+  --sel: #382b26;
+  --knob: #4a3d37;
+  --accent: #f06a50;
+  --accent-text: #f06a50;
+  --shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7), 0 2px 8px -2px rgb(0 0 0 / 0.3);
+  --backdrop: rgb(27 22 20 / 0.6);
+  --dark: 1;
+  color-scheme: dark;
+}
+
+/* ── Base ───────────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* Content pages keep the scrollbar's space, so locking scroll for the menu
+   doesn't shift them. Full-viewport pages never scroll. */
+html:not(:has(body.is-full)) {
+  scrollbar-gutter: stable;
+}
+html.menu-open {
+  overflow: hidden;
+  /* A dialog's backdrop stops at the scrollbar's space, which is painted in the canvas colour:
+     dimmed to match, or a pale strip would stand beside the darkened page. */
+  background-color: color-mix(in srgb, rgb(14 10 9) 40%, var(--bg));
+}
+
+body {
+  margin: 0;
+  /* At least the window, so the canvas colour never shows under a short page. */
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 1.0625rem/1.6 var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 0.15s;
+}
+a:hover {
+  text-decoration-color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+kbd {
+  font: inherit;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: 1rem;
+  top: 1rem;
+  z-index: 10;
+  padding: 0.5rem 0.75rem;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* ── Top bar ────────────────────────────────────────────────────────────── */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  padding: 0.85rem 0.75rem 0.85rem 1.25rem;
+}
+@media (min-width: 40rem) {
+  .topbar {
+    padding: 1.25rem 1.5rem 1.25rem 1.75rem;
+  }
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.topnav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* The menu key and the theme switch fit beside the name on any phone; a very long name trims. */
+@media (max-width: 26rem) {
+  .brand-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Menu and theme buttons only work with JavaScript (theme.js adds .js). */
+html:not(.js) :is(.menu-btn, .theme-toggle) {
+  display: none;
+}
+
+.menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 0.9375rem/1 var(--font);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.menu-btn:hover {
+  color: var(--fg);
+}
+.menu-btn-key {
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 500 0.75rem/1 var(--mono);
+  letter-spacing: 0.02em;
+  transition: border-color 0.15s;
+}
+.menu-btn:hover .menu-btn-key {
+  border-color: color-mix(in srgb, var(--fg) 30%, var(--line));
+}
+/* The button is its keycap, on every device: a finger gets a bigger one. */
+@media (hover: none), (pointer: coarse) {
+  .menu-btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+  .menu-btn-key {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.8125rem;
+  }
+}
+
+.theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+.theme-track {
+  position: relative;
+  display: block;
+  width: 2.6rem;
+  height: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--card);
+  transition: border-color 0.15s;
+}
+.theme-toggle:hover .theme-track {
+  border-color: color-mix(in srgb, var(--fg) 30%, var(--line));
+}
+.theme-knob {
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+  translate: calc(var(--dark) * 1.1rem) 0;
+  transition: translate 0.2s ease;
+}
+.theme-knob svg {
+  grid-area: 1 / 1;
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: opacity 0.2s;
+}
+.theme-sun {
+  opacity: calc(1 - var(--dark));
+}
+.theme-moon {
+  opacity: var(--dark);
+}
+
+/* ── Page frame ─────────────────────────────────────────────────────────── */
+main.wrap {
+  padding-bottom: 4rem;
+}
+
+/* Full-viewport pages (the home page, Fun and its toys): no column, no footer, no scroll. */
+body.is-full {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.main-full {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem 2rem;
+  padding-block: 1.75rem 2.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.foot p {
+  margin: 0;
+}
+
+/* Profile logos (SocialIcon.astro): currentColor, so they follow every theme. */
+.social-icon {
+  display: block;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
+}
+.social-icon-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.social-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  /* The first logo lines up with the text above; its tap area spills left. */
+  margin: 0 0 0 -0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.social-link {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 12px;
+  color: var(--muted);
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+@media (hover: hover) {
+  .social-link:hover {
+    color: var(--fg);
+    background: var(--card);
+  }
+}
+.social-link:focus-visible {
+  color: var(--fg);
+  outline-offset: 0;
+}
+
+/* ── Page heads ─────────────────────────────────────────────────────────── */
+.page-head {
+  padding-block: clamp(1.75rem, 1rem + 4vw, 4rem) 1.25rem;
+}
+.page-title {
+  margin: 0;
+  font-size: clamp(2.75rem, 1.6rem + 5vw, 4.5rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+}
+.lede {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+/* What he is open to: a line of its own under the bio. */
+.lede-open {
+  margin-top: 0.6rem;
+  color: var(--fg);
+  font-weight: 550;
+}
+
+/* ── Sections ───────────────────────────────────────────────────────────── */
+.section {
+  padding-top: 3rem;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.9rem;
+  margin-bottom: 0.6rem;
+}
+.section-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.section-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* ── Rows: title left, date right (Work, Archive) ───────────────────────── */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 1.25rem;
+  padding-block: 0.95rem;
+  border-top: 1px solid var(--line);
+}
+
+.row-head {
+  margin: 0;
+}
+.row-title {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+a.row-title {
+  text-decoration: none;
+}
+a.row-title:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+a.row-title.external::after {
+  content: '↗';
+  content: '↗' / '';
+  display: inline-block;
+  margin-left: 0.2em;
+  color: var(--muted);
+  font-size: 0.8em;
+  font-weight: 400;
+  transition:
+    transform 0.15s,
+    color 0.15s;
+}
+a.row-title.external:hover::after {
+  color: var(--accent);
+  transform: translate(1px, -1px);
+}
+.row-tag {
+  margin-left: 0.5rem;
+  color: var(--muted);
+  font: 500 0.6875rem/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.row-sub {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+/* What he did there: a short list under the line, the row's full width (under the dates too). */
+.row-points {
+  grid-column: 1 / -1;
+  max-width: 44rem;
+  margin: 0.45rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.row-points li + li {
+  margin-top: 0.2rem;
+}
+.row-points li::marker {
+  color: color-mix(in srgb, var(--accent) 70%, var(--muted));
+}
+.row-when {
+  color: var(--accent-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.row-when time {
+  white-space: nowrap;
+}
+@media (max-width: 30rem) {
+  .row {
+    column-gap: 0.9rem;
+  }
+  /* Spans break after the dash rather than squeezing the title. */
+  .row-when {
+    max-width: 5.75rem;
+    font-size: 0.8125rem;
+    white-space: normal;
+  }
+}
+
+.row.is-placeholder {
+  margin-block: 0.35rem;
+  padding-inline: 0.85rem;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 12px;
+}
+.row.is-placeholder + .row {
+  border-top-color: transparent;
+}
+
+.todo {
+  text-decoration: underline dashed var(--accent);
+  text-underline-offset: 0.25em;
+  cursor: help;
+}
+
+.row-more {
+  margin: 3rem 0 0;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--line);
+}
+.row-more a {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.row-more a span:last-child {
+  color: var(--accent-text);
+  transition: transform 0.15s;
+}
+.row-more a:hover span:last-child {
+  transform: translateX(3px);
+}
+
+/* ── Demo cards ─────────────────────────────────────────────────────────── */
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr));
+  gap: 0.75rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  height: 100%;
+  padding: 1rem 1.1rem 1.1rem;
+  background: var(--card);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    transform 0.15s;
+}
+a.card:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  transform: translateY(-2px);
+}
+.card-when {
+  color: var(--accent-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.card-title {
+  font-weight: 650;
+}
+.card-desc {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.card.is-placeholder {
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+/* ── Posts ──────────────────────────────────────────────────────────────── */
+.post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1.1rem;
+  color: var(--muted);
+  font: 0.8125rem/1.4 var(--mono);
+}
+.post-meta time {
+  color: var(--accent-text);
+}
+.post-title {
+  margin: 0;
+  font-size: clamp(2rem, 1.4rem + 2.6vw, 3rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+.prose {
+  line-height: 1.75;
+}
+.prose :is(p, ul, ol, blockquote) {
+  margin: 0 0 1.1em;
+}
+.prose h2 {
+  margin: 2em 0 0.6em;
+  font-size: 1.4rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.prose h3 {
+  margin: 1.8em 0 0.5em;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.prose :is(ul, ol) {
+  padding-left: 1.3em;
+}
+.prose li + li {
+  margin-top: 0.3em;
+}
+.prose li::marker {
+  color: var(--accent-text);
+}
+.prose p:has(> img) {
+  margin-block: 1.75em;
+}
+.prose img {
+  display: block;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.prose blockquote {
+  padding-left: 1rem;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+}
+.prose hr {
+  margin: 2.5em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.prose code {
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--card);
+  font: 0.875em var(--mono);
+}
+
+.post-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 3.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+.post-nav a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.post-nav a:hover span:last-child {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+.post-nav .next {
+  grid-column: 2;
+  text-align: right;
+}
+.post-nav .label {
+  color: var(--muted);
+  font: 400 0.75rem var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ── Glass ──────────────────────────────────────────────────────────────── */
+/* The pane itself is in glass.css (imported at the top of this file): the teaser page uses it
+   too, and nothing else of the site's styles. */
+/* What dims the page under a pane. (Colours are written out: older engines don't inherit custom properties into ::backdrop.) */
+:is(.cmdk, .sheet)::backdrop {
+  background: rgb(14 10 9 / 0.4);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+/* ── ⌘K menu ────────────────────────────────────────────────────────────── */
+.cmdk {
+  width: min(36rem, 100% - 1.5rem);
+  max-width: none;
+  max-height: none;
+  margin: min(12vh, 7rem) auto 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+}
+/* The pane itself fades in, not the dialog around it: a see-through parent would stop the pane
+   from blurring the page until the fade was over. */
+.cmdk[open] .cmdk-panel {
+  animation: pane-in 0.18s ease-out;
+}
+.cmdk-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - min(12vh, 7rem) - 1.5rem);
+  overflow: hidden;
+}
+@media (max-width: 30rem) {
+  .cmdk {
+    margin-top: 0.75rem;
+  }
+  .cmdk-panel {
+    max-height: calc(100dvh - 1.5rem);
+  }
+}
+
+.cmdk-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.35rem 0.6rem 0.35rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+.cmdk-search > svg {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--muted);
+}
+.cmdk-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  /* 16px or more keeps iOS from zooming in on focus. */
+  font: 400 1.0625rem/1.3 var(--font);
+}
+.cmdk-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.cmdk-input:focus-visible {
+  outline: none;
+}
+.cmdk-close {
+  flex: none;
+  min-height: 2rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 0.75rem/1 var(--mono);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .cmdk-close:hover {
+    color: var(--fg);
+  }
+}
+.cmdk-close-touch {
+  display: none;
+}
+@media (hover: none), (pointer: coarse) {
+  .cmdk-close {
+    min-height: 2.75rem;
+    border: 0;
+    color: var(--accent-text);
+    font: 500 0.9375rem/1 var(--font);
+  }
+  .cmdk-close-key {
+    display: none;
+  }
+  .cmdk-close-touch {
+    display: inline;
+  }
+}
+
+.cmdk-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 0.4rem;
+}
+.cmdk-group + .cmdk-group {
+  margin-top: 0.35rem;
+}
+.cmdk-group[hidden],
+.cmdk-option[hidden] {
+  display: none;
+}
+.cmdk-label {
+  padding: 0.6rem 0.7rem 0.3rem;
+  color: var(--muted);
+  font: 600 0.6875rem/1.2 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.cmdk-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.7rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cmdk-option[aria-selected='true'] {
+  background: var(--sel);
+}
+.cmdk-option:focus-visible {
+  outline-offset: -2px;
+}
+.cmdk-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  color: var(--muted);
+}
+.cmdk-icon .social-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.cmdk-icon svg:not(.social-icon) {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cmdk-option[aria-selected='true'] .cmdk-icon {
+  color: var(--accent);
+}
+.cmdk-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.cmdk-text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.cmdk-title {
+  flex: none;
+  font-weight: 500;
+}
+.cmdk-desc {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cmdk-meta {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--muted);
+  font: 0.75rem/1.2 var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 30rem) {
+  .cmdk-desc {
+    display: none;
+  }
+}
+.cmdk-empty {
+  margin: 0;
+  padding: 1.5rem 1rem 1.75rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  text-align: center;
+}
+.cmdk-foot {
+  display: flex;
+  flex: none;
+  gap: 1.1rem;
+  margin: 0;
+  padding: 0.6rem 1.1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font: 0.6875rem/1.2 var(--mono);
+}
+.cmdk-foot kbd {
+  margin-right: 0.3rem;
+  color: var(--fg);
+}
+/* Key hints mean nothing on touch. */
+@media (hover: none), (pointer: coarse) {
+  .cmdk-foot {
+    display: none;
+  }
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── About, as a pane ───────────────────────────────────────────────────── */
+/* Over the home page it is a dialog (.sheet), opened by the name plate on the desk
+   (src/scripts/office/about.ts); at /about/ the same pane lies over a still of the same
+   photograph (.about-page). The dialog's own box is the whole window, so a press beside the pane
+   lands on the dialog itself and closes it. */
+.sheet {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+}
+.sheet[open],
+.about-page {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  padding: clamp(0.75rem, 5vh, 3.5rem) clamp(0.75rem, 4vw, 2rem);
+}
+.sheet[open]::backdrop {
+  animation: backdrop-in 0.22s ease-out;
+}
+.sheet::backdrop {
+  transition: opacity 0.18s ease;
+}
+.sheet.is-closing::backdrop {
+  opacity: 0;
+}
+.sheet-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(43rem, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+.sheet[open] .sheet-panel {
+  animation: pane-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sheet.is-closing .sheet-panel {
+  opacity: 0;
+  transform: translateY(4px) scale(0.99);
+}
+.sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 clamp(1.25rem, 5vw, 2.75rem) 2.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Lines soften as they pass under the pane's top and bottom edges. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.25rem, #000 calc(100% - 2.25rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1.25rem, #000 calc(100% - 2.25rem), transparent 100%);
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+}
+.sheet-body:focus {
+  outline: none;
+}
+.sheet-body .page-head {
+  padding-block: clamp(2rem, 1.25rem + 3vw, 3rem) 0.5rem;
+  /* Clear of the close button. */
+  padding-right: 3.5rem;
+}
+.sheet-body .page-title {
+  font-size: clamp(2.5rem, 1.75rem + 3.5vw, 3.5rem);
+}
+.sheet-body .lede {
+  color: color-mix(in srgb, var(--fg) 86%, transparent);
+}
+.sheet-body .section {
+  padding-top: 2.25rem;
+}
+.sheet-body .row-more {
+  margin-top: 2.25rem;
+}
+
+.sheet-close {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgb(40 33 30 / 0.55);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--muted);
+  font: 500 0.75rem/1 var(--mono);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+.sheet-close svg {
+  display: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+@media (hover: hover) {
+  .sheet-close:hover {
+    border-color: rgb(255 255 255 / 0.3);
+    color: var(--fg);
+  }
+}
+/* A finger gets a round button with a cross, not the name of a key. */
+@media (hover: none), (pointer: coarse) {
+  .sheet-close {
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--fg);
+  }
+  .sheet-close-key {
+    display: none;
+  }
+  .sheet-close svg {
+    display: block;
+  }
+}
+
+/* /about/ by itself: nothing but the pane, over the photograph. */
+body:has(.about-page) {
+  background: #2a1d14;
+}
+.about-page {
+  position: relative;
+  isolation: isolate;
+  height: 100vh;
+  height: 100dvh;
+}
+.about-room {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.about-room img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The same dimming a dialog's backdrop gives the home page. */
+.about-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(14 10 9 / 0.4);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmdk[open] .cmdk-panel,
+  .sheet[open] .sheet-panel,
+  .sheet.is-closing .sheet-panel,
+  .theme-knob,
+  .theme-knob svg,
+  a.card:hover,
+  .row-more a span:last-child {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
+/* ── Embedded ───────────────────────────────────────────────────────────── */
+/* A toy opened in place on the home page is its own page in a frame, marked
+   `embed` by public/theme.js: no top bar and no background, so the blurred
+   office shows through, and light words (the dark theme) on what lies behind.
+   The frame element says `color-scheme: dark` too (office.css), or the browser
+   would give the page an opaque backdrop. */
+html.embed,
+html.embed body {
+  background: transparent;
+}
+html.embed :is(.topbar, .skip, body > footer, .cmdk) {
+  display: none;
+}
+/* Its title is set like the home page's other headings (the toy's page loads the face). */
+html:is(.embed, .over-room) .toy-title {
+  font: 400 clamp(2rem, 4.2vw, 3.75rem) / 1 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  font-variation-settings:
+    'opsz' 144,
+    'SOFT' 100;
+  letter-spacing: -0.03em;
+}
+/* Room for "Back to my desk", which lies over the top left corner. */
+@media (max-width: 46rem) {
+  html:is(.embed, .over-room) .main-full {
+    padding-top: 3.25rem;
+  }
+  html:is(.embed, .over-room) .toy-title {
+    font-size: clamp(1.6rem, 6.5vw, 2.5rem);
+  }
+}
+
+/* ── Over the room ──────────────────────────────────────────────────────── */
+/* A toy on its own page looks as it does opened in place on the home page
+   (Base's `room`, src/components/OverRoom.astro): the same photograph behind it,
+   pushed in on the toy's place on the desk, blurred and darkened as office.css
+   does to the real one, with the same light words and the same way back. */
+html.over-room:not(.embed) {
+  background: #2a1d14;
+}
+/* (The photograph is behind everything on the page, so the page itself has no ground of its own.) */
+html.over-room body {
+  background: transparent;
+}
+.behind {
+  /* The part of the picture kept in the middle of the window: its own middle, or him in an upright one. */
+  --fx: 0.5;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+@media (max-aspect-ratio: 6/5) {
+  .behind {
+    --fx: var(--sx, 0.5);
+  }
+}
+/* The whole photograph at its own shape, as large as it takes to cover the window and placed as
+   the home page places it (office.css, --pw / --px / --py): so the toy's place on the desk,
+   --ox / --oy, is the same point of the window there and here. */
+.behind picture {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+@supports (width: 1cqw) {
+  .behind picture {
+    --pw: max(100cqw, calc(100cqh * var(--ar, 1.7778)));
+    --ph: calc(var(--pw) / var(--ar, 1.7778));
+    inset: auto;
+    top: calc((100cqh - var(--ph)) / 2);
+    left: clamp(calc(100cqw - var(--pw)), calc(50cqw - var(--fx) * var(--pw)), 0px);
+    width: var(--pw);
+    height: var(--ph);
+  }
+}
+.behind img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* What office.css gives the photograph behind a toy (.office[data-open-kind='toy'] .office-plate). */
+  transform: scale(2.1);
+  transform-origin: var(--ox, 50%) var(--oy, 50%);
+  filter: blur(9px) brightness(0.5) saturate(0.9);
+}
+@media (prefers-reduced-motion: reduce) {
+  /* As on the home page: no push-in for those who ask for less motion, only the blur and the dark. */
+  .behind img {
+    transform: scale(1.05);
+  }
+}
+/* Framed on the home page, the room itself is behind the page, and its way back is the home page's. */
+html.embed :is(.behind, .over-room-back) {
+  display: none;
+}
+
+/* "Back to my desk": on the home page, the button that closes whatever was opened in place
+   (in the dialog, office.css); on a toy's own page, a link to the home page. */
+.room-back {
+  position: absolute;
+  z-index: 5;
+  top: clamp(0.75rem, 2.6vh, 1.4rem);
+  left: clamp(0.75rem, 2.8vw, 2.5rem);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem 0 0.8rem;
+  border: 1px solid rgb(255 235 200 / 0.28);
+  border-radius: 99px;
+  background: rgb(23 26 46 / 0.6);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--cream, #fff1d6);
+  font: 500 0.875rem/1 var(--font);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+@media (hover: hover) {
+  .room-back:hover {
+    background: rgb(23 26 46 / 0.82);
+  }
+}
+.room-back svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.over-room-back {
+  position: fixed;
+}
+.over-room-back:focus-visible {
+  outline: 2px solid #fff1d6;
+  outline-offset: 3px;
+}
+
+/* ── The outro card ─────────────────────────────────────────────────────── */
+/* When a visitor's talk time is up (the home page, src/components/Office.astro;
+   opened by src/scripts/talk/modal.ts). The page behind is blurred. */
+html.outro-open {
+  overflow: hidden;
+}
+.outro {
+  width: min(26rem, 100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--raised);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+.outro[open] {
+  animation: outro-in 0.35s ease-out;
+}
+.outro::backdrop {
+  /* Older engines don't inherit custom properties into ::backdrop. */
+  background: color-mix(in srgb, var(--bg, #faf5ef) 35%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .outro::backdrop {
+    background: color-mix(in srgb, var(--bg, #faf5ef) 92%, transparent);
+  }
+}
+/* The card's title: the day's prompts are used (live answers), or every question offered has been asked. */
+.outro-title-asked,
+.outro[data-variant='asked'] .outro-title-used {
+  display: none;
+}
+.outro[data-variant='asked'] .outro-title-asked {
+  display: inline;
+}
+.outro-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  padding: 2rem 1.25rem 1.25rem;
+}
+.outro h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.outro h2:focus {
+  outline: none;
+}
+.outro p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+/* How to reach him: one row each, in the order site.yaml gives. */
+.outro-links {
+  display: grid;
+  gap: 0.45rem;
+  width: 100%;
+  margin: 1.1rem 0 0.3rem;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.outro-link {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 3.25rem;
+  padding: 0 1rem 0 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.outro-link .social-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.outro-link-label {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.outro-link-where {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .outro-link:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+.outro-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* A phone: the addresses a size down, so each is there whole. */
+@media (max-width: 30rem) {
+  .outro-link {
+    gap: 0.55rem;
+    padding: 0 0.8rem 0 0.75rem;
+  }
+  .outro-link-where {
+    font-size: 0.78rem;
+    letter-spacing: -0.01em;
+  }
+}
+.outro-back {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 500 1rem/1 var(--font);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .outro-back:hover {
+    color: var(--fg);
+  }
+}
+
+@keyframes outro-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outro[open] {
+    animation: none;
+  }
+}

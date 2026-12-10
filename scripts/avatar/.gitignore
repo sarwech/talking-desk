@@ -1,0 +1,3 @@
+# local scratch: prepared photos, downloads, LAM crops (may contain your face)
+.work/
+__pycache__/

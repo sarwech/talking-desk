@@ -1,0 +1,88 @@
+{
+  "/office/desk-day": {
+    "width": 3840,
+    "height": 2160,
+    "widths": [
+      1600,
+      2560,
+      3840
+    ],
+    "fallback": 2560,
+    "hash": "d0202f67",
+    "colour": "#b98c6a",
+    "topLeft": "#b68a6f",
+    "topRight": "#814825",
+    "placeholder": "data:image/webp;base64,UklGRp4AAABXRUJQVlA4IJIAAABQBQCdASogABIAPsVOokunpCMhsAwA8BiJQBOmUGVsiFcYiFC0DSZTWpEEPToXLDRE6AAA/raNNv3P07t6W1FIhEr2FcmSocF8Lpm+qfuGIzr7PWbEnCkVlRlk53SDYPGGuQEcBF3U3Yt3Pma+OVNILVWqjEXnP/Tu0DFW0oG4Y0Mxm9mY4W79W55UjnhsycAAAA=="
+  },
+  "/office/desk-evening": {
+    "width": 3840,
+    "height": 2160,
+    "widths": [
+      1600,
+      2560,
+      3840
+    ],
+    "fallback": 2560,
+    "hash": "62fd288f",
+    "colour": "#654438",
+    "topLeft": "#3a3446",
+    "topRight": "#491e08",
+    "placeholder": "data:image/webp;base64,UklGRqQAAABXRUJQVlA4IJgAAABwBQCdASogABIAPs1SpUunpKOhsBgMAPAZiWQAnTKACJn4VtEfEHfqwtufAryDalui7SoAAP7w3KdkU0XTiMxbE4viAdkSt4eIJp181RQb08F0SrSTAy7iRehON/9eUQjs5GtQUr43Dg+w6uQuA4TR+8dh6CCA9O+Nh03AoRS9xJwssSZw0YcOSMz+iCs8pc9CDrK4R4AAAA=="
+  },
+  "/office/shelf-day": {
+    "width": 3840,
+    "height": 2160,
+    "widths": [
+      1920,
+      3840
+    ],
+    "fallback": 0,
+    "hash": "956e6c11",
+    "colour": "#825c35",
+    "topLeft": "#534118",
+    "topRight": "#804f2a",
+    "placeholder": "data:image/webp;base64,UklGRpgAAABXRUJQVlA4IIwAAADQBACdASogABIAPtFcqU4oJSQiKAqpABoJZACw7A2CWCM0Yo3+WthqwwESaDH3oAD+vY6k4i448IPvWaoqelUxD1QYQxbPj7D9Jvpn6pVXzwDrlxxjnpl/JILA22/HHYLnCX6mdpfOaAw1rQind2aBZxPGXpbyMnls72gRZNHYXmNnO8Ih8JaYMGgAAA=="
+  },
+  "/office/shelf-evening": {
+    "width": 3840,
+    "height": 2160,
+    "widths": [
+      1920,
+      3840
+    ],
+    "fallback": 0,
+    "hash": "b23ff130",
+    "colour": "#5a2f10",
+    "topLeft": "#251707",
+    "topRight": "#4b240c",
+    "placeholder": "data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAACwBACdASogABIAPrlKnUunJCKht+gA4BcJYgCdMxMEID5cie8tRYeJAjq5t5agAP70avSy4abYlimjf+v3DVHyH0/ALAaipLJ2JsOKW7kZV/JbQnCUE9g1+rbjhr3wgMmyAuvlsTOfK007oXVKfeaRdT1gAA=="
+  },
+  "/office/tv-day": {
+    "width": 3840,
+    "height": 2777,
+    "widths": [
+      1920,
+      3840
+    ],
+    "fallback": 0,
+    "hash": "7e10e31a",
+    "colour": "#916341",
+    "topLeft": "#ac6831",
+    "topRight": "#d9a373",
+    "placeholder": "data:image/webp;base64,UklGRtAAAABXRUJQVlA4IMQAAACwBQCdASogABcAPs1OokunpCMht/VYAPAZiWYAnTMcgr8WgNo6F1ACOTOTygZrAMUKHQLOH4AA/kx1QW1BE0+Jhu11oddDlBYRBdp69qpZSBWrwOXvSZY/EkL8EJXx1aYIgUxpbojwZvkbY9H6yVfuKeCSW9ZKbwCfrpV1flUPSZi8Qvd5CHWKEsKhurQIhzaNyDoAib/wDxjQQJVP74m95OO/o085eO/JB/WBynN97hYuY3ujrYBpCIMIuHrrFIUlgAAA"
+  },
+  "/office/tv-evening": {
+    "width": 3840,
+    "height": 2777,
+    "widths": [
+      1920,
+      3840
+    ],
+    "fallback": 0,
+    "hash": "4563d925",
+    "colour": "#724e2f",
+    "topLeft": "#793a0d",
+    "topRight": "#daaa63",
+    "placeholder": "data:image/webp;base64,UklGRtwAAABXRUJQVlA4INAAAAAwBgCdASogABcAPtFcpk4oJSOiKAqpABoJbACdMoR5n7Nw5jpgcO2g/SKJtFLuw4X2tQsGbNlVicysAP72+VpF7pvWOUnlFsLGM+Y7jSgYeh+PIKJRH390A1lC9RVZpL+qe2EAo/oIcK/IfpSQ99B2SEUF7Aesp/pZMoQgkz6hFdps1dDD+g3ki+hGSn+Jrg9EnOppdkvpQKBVIwFyDFcDAWbUVbc+Ybj0XkrQmN5n0wK6Smn6V+4Y4xi3w/2VYImcseL/PGs87GdFlpclLAAA"
+  }
+}

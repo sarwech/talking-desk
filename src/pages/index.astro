@@ -1,0 +1,13 @@
+---
+import Base from '../layouts/Base.astro';
+import Office from '../components/Office.astro';
+import { plate, plateSizes, plateSrcset, site } from '../lib/site';
+
+// The photograph is the page: have the browser fetch it before anything else.
+const day = site.office.plates.day;
+---
+
+<Base full themeColor={plate(day).colour}>
+  <link slot="head" rel="preload" as="image" type="image/avif" imagesrcset={plateSrcset(day, 'avif')} imagesizes={plateSizes(day)} fetchpriority="high" />
+  <Office />
+</Base>

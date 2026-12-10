@@ -1,0 +1,793 @@
+---
+/**
+ * The home page: the office. One photograph of you at your desk fills the
+ * window, like a talking-head frame. On the sunlit wall beside him sit the
+ * headline and, under it, one slim prompt box: asking something there (typed,
+ * or the mic) starts a conversation with an AI version of him, in a chat pane
+ * over that wall. Pressing the dot on him (or the box) moves the picture in
+ * on him and opens the box up, with a few questions to start from. Around him
+ * are things he is into, each a dot on the picture, which open their toy
+ * without leaving the page. His name is on a plate on the desk, which opens
+ * About over the room; a clock on the wall shows his time, and the lamp
+ * switches the room between day and evening.
+ *
+ * Everything that depends on the photograph (where his face is, where the
+ * wall ends, where each prop sits) comes from persona/site.yaml → office.
+ * The look is src/styles/office.css. Server-rendered and readable without
+ * JavaScript; the talk controller (src/scripts/talk/) loads after first paint
+ * and finds its hooks in the data-talk-* attributes below.
+ */
+import '@fontsource-variable/fraunces/full.css';
+import '@fontsource-variable/fraunces/full-italic.css';
+import '../styles/office.css';
+import { site, isExternal, faceMask, officeProps, plate, plateSizes, plateSrcset, plateUrl, shelfBooks, shelfSpots, tvGroups, type OfficeProp } from '../lib/site';
+import { loadFaceAtlas } from '../lib/face';
+import { ANSWERS_PATH, answerSlug, answerWords, type AnswersIndex } from '../lib/talk/answer-files';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import AboutSheet from './AboutSheet.astro';
+import SocialIcon from './SocialIcon.astro';
+
+const { profile, talk, office } = site;
+
+/**
+ * Live answers off (site.yaml → talk.live): the field stays, and the prompt bar offers the questions
+ * in talk.answers, each played from the speech made for it ahead of time (scripts/talk/answers.ts →
+ * public/talk/answers/). A question whose speech hasn't been made yet isn't offered. Anything else
+ * is answered in the chat.
+ */
+const curated = talk.enabled && !talk.live;
+const answersFile = path.join(process.cwd(), 'public', 'talk', 'answers', 'index.json');
+const made: AnswersIndex | undefined = curated && existsSync(answersFile) ? JSON.parse(readFileSync(answersFile, 'utf8')) : undefined;
+const answerFiles = curated
+  ? talk.answers.flatMap(({ q, a }) => {
+      const slug = answerSlug(q);
+      const file = made?.answers[slug];
+      if (!file) {
+        console.warn(`[talk] "${q}" isn't offered: its speech hasn't been made (node scripts/talk/run.mjs scripts/talk/answers.ts).`);
+        return [];
+      }
+      // Never his voice saying what the site no longer says: until it is made again, the question isn't offered.
+      if (file.a !== answerWords(a)) {
+        console.warn(`[talk] "${q}" isn't offered: the answer changed after its speech was made, which still says the old one (node scripts/talk/run.mjs scripts/talk/answers.ts).`);
+        return [];
+      }
+      return [{ q, url: `${ANSWERS_PATH}/${slug}.ndjson?v=${file.hash}${file.clips ? `.${file.clips}` : ''}`, clips: !!file.clips }];
+    })
+  : [];
+/**
+ * The questions offered: the answers made ahead of time, and (live) the suggestions to start from. Both
+ * are on the page, each shown only in its own mode (data-curated on the stage; office.css), so the page
+ * is the same either way but for that.
+ */
+const chips = [...answerFiles.map((f) => ({ q: f.q, mode: 'curated' })), ...talk.suggestions.map((q) => ({ q, mode: 'live' }))];
+const boxChips = [...chips.filter((c) => c.mode === 'curated').slice(0, 6), ...chips.filter((c) => c.mode === 'live').slice(0, 3)];
+const { lamp, clock, nameplate } = office;
+/** The card's links, in the order site.yaml gives (labels from profile.links). */
+const outroLinks = talk.outro.links.flatMap((label) => profile.links.filter((l) => l.label === label));
+/** "x.com/yourhandle", or the address for mailto:. */
+const shown = (url: string) => (url.startsWith('mailto:') ? url.slice(7) : url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''));
+/** The twelve marks of the clock's dial. */
+const hours = Array.from({ length: 12 }, (_, i) => i);
+const dayPath = office.plates.day;
+const day = plate(dayPath);
+const eveningPath = office.plates.evening;
+const sizes = plateSizes(dayPath);
+
+// "I build and grow AI products." → the last two words are set in italics, on their own line.
+const words = profile.headline.trim().split(/\s+/);
+const lead = words.slice(0, -2).join(' ');
+const turn = words.slice(-2).join(' ');
+
+// The top bar's words are read against the photograph: ink on a light strip, cream on a dark one.
+const INK = '#171a2e';
+const CREAM = '#fff1d6';
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
+const readableOn = (bg: string) => (contrast(INK, bg) >= contrast(CREAM, bg) ? 'ink' : 'cream');
+/** The photograph's colour, darkened: the browser's own bars while talking. */
+const dim = (hex: string, by: number) =>
+  `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * by).toString(16).padStart(2, '0')).join('')}`;
+
+const props = officeProps();
+/** Props a visitor can press, for the row of chips where the picture is cropped (phones). Not the ones the page has anyway: the prompt box, the menu key. */
+const shortcuts = props.filter((p) => p.action.kind !== 'soon' && p.action.kind !== 'menu' && p.action.kind !== 'prompt');
+
+/** "things I love to watch or play" → "Things I love to watch or play": a prop's note as the name of what it opens. */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The attributes that make a prop (a dot, or a chip) do its thing. */
+function wiring(p: OfficeProp): { tag: 'a' | 'button' | 'span'; attrs: Record<string, string | number | undefined> } {
+  const a = p.action;
+  // What opens in place (src/scripts/office/rooms.ts): its kind, its address (#id), its name and where the photograph pushes in.
+  const room = (kind: string, label: string) => ({ 'data-room-kind': kind, 'data-room-id': p.id, 'data-room-label': label, 'data-x': p.x, 'data-y': p.y, 'aria-haspopup': 'dialog' });
+  switch (a.kind) {
+    case 'ask':
+      return { tag: 'button', attrs: { type: 'button', 'data-talk-ask': a.question } };
+    case 'prompt':
+      // Moves in on him and opens the prompt box up (src/scripts/office/prompt.ts).
+      return { tag: 'button', attrs: { type: 'button', 'data-ask-open': '', 'aria-controls': 'talk-prompt-box', 'aria-expanded': 'false' } };
+    case 'menu':
+      return { tag: 'button', attrs: { type: 'button', 'data-menu-open': '', 'aria-haspopup': 'dialog', 'aria-controls': 'cmdk' } };
+    case 'about':
+      // A link to /about/ (without scripts, or for a new tab); with them, About opens over the room (src/scripts/office/about.ts).
+      return { tag: 'a', attrs: { href: '/about/', 'aria-haspopup': 'dialog', 'aria-controls': 'about', 'aria-expanded': 'false', 'data-about-open': '' } };
+    case 'toy':
+      // A link to the toy's own page, for when scripts haven't loaded (and for a new tab); with scripts it opens in place.
+      return { tag: 'a', attrs: { href: a.href, ...room('toy', a.title), 'data-room-src': `${a.href}?embed` } };
+    case 'tv':
+      return { tag: 'button', attrs: { type: 'button', ...room('tv', sentence(p.note)) } };
+    case 'shelf':
+      return { tag: 'button', attrs: { type: 'button', ...room('shelf', sentence(p.note)) } };
+    default:
+      return { tag: 'span', attrs: {} };
+  }
+}
+
+// His face, alive: the frame atlas laid over his head (site.yaml → office.face). A missing atlas
+// is a warning at build, and the photograph alone on the page.
+const face = office.face;
+const atlasDay = face?.atlas.day ? loadFaceAtlas(face.atlas.day)?.manifest : undefined;
+const atlasEvening = atlasDay && face?.atlas.evening ? loadFaceAtlas(face.atlas.evening)?.manifest : undefined;
+/** What the talk controller is told about the face (src/scripts/talk/index.ts, WidgetConfig). */
+/**
+ * Every answer offered has a clip for each sentence in both lights: their conversations have the video
+ * face (src/scripts/talk/video-face.ts), over the square site.yaml gives it, with the listening loops in
+ * public/avatar/. One answer without: none do (a conversation never changes how he looks).
+ */
+const answersVideo = face?.video && answerFiles.length > 0 && answerFiles.every((f) => f.clips) ? { idle: { day: '/avatar/idle-day.mp4', evening: '/avatar/idle-evening.mp4' } } : undefined;
+const talkConfig = atlasDay
+  ? {
+      face: atlasDay,
+      faceEvening: atlasEvening,
+      onPicture: true,
+      gaze: face!.gaze,
+      ...(face!.drift.yaw || face!.drift.pitch ? { drift: face!.drift } : {}),
+      ...(face!.video ? { video: true } : {}),
+      ...(answersVideo ? { answersVideo } : {}),
+    }
+  : { face: false };
+
+const opens = (kind: string) => props.some((p) => p.action.kind === kind);
+/** The trailers, in the order the dial goes through them. */
+const tvChannels = tvGroups().flatMap((group) => group.channels);
+const tvSet = office.tv;
+/** How wide the TV's close-up is drawn: about one and a half windows where the whole set is framed, two and a half where only its screen is (upright windows). */
+const TV_SIZES = '(max-aspect-ratio: 6/5) 245vw, (max-width: 46rem) 245vw, 150vw';
+const books = shelfBooks();
+const shelf = office.shelf;
+/** What else can be pressed in the shelf's close-up (the radio on the top shelf). */
+const alsoOnShelf = shelfSpots();
+/** The rectangle the books take up in the close-up (percent of it): what a narrow window zooms in on. */
+const placed = books.filter((b) => b.box.length === 4).map((b) => b.box as [number, number, number, number]);
+const bookRow = placed.length
+  ? ((x0, y0, x1, y1) => ({ x: x0, y: y0, w: +(x1 - x0).toFixed(2), h: +(y1 - y0).toFixed(2) }))(
+      Math.min(...placed.map((b) => b[0])),
+      Math.min(...placed.map((b) => b[1])),
+      Math.max(...placed.map((b) => b[0] + b[2])),
+      Math.max(...placed.map((b) => b[1] + b[3])),
+    )
+  : null;
+---
+
+<section
+  class="office"
+  id="talk"
+  aria-label="Talk to me"
+  data-stage
+  data-office
+  data-talk={JSON.stringify(talkConfig)}
+  data-curated={curated ? '' : undefined}
+  data-talk-theme={dim(day.colour, 0.42)}
+  data-bar-day={day.colour}
+  data-bar-evening={eveningPath ? plate(eveningPath).colour : undefined}
+  data-phase="idle"
+  data-nameplate={nameplate ? '' : undefined}
+  data-bar-left={readableOn(day.topLeft)}
+  data-bar-right={readableOn(day.topRight)}
+  style={[
+    `--ar:${(day.width / day.height).toFixed(4)}`,
+    `--sx:${office.subject.x / 100}`,
+    `--sy:${office.subject.y / 100}`,
+    `--head-top:${office.subject.top / 100}`,
+    `--chin:${office.subject.bottom / 100}`,
+    `--wall-head:${office.wall.head / 100}`,
+    `--wall-arm:${office.wall.arm / 100}`,
+    // The clock and the name plate: where the picture has them (…0), in upright windows (…1) and in very wide ones (…2). office.css picks.
+    ...(clock ? [`--clock-x0:${clock.x}`, `--clock-y0:${clock.y}`, `--clock-s0:${clock.size}`] : []),
+    ...(clock?.phone ? [`--clock-x1:${clock.phone.x}`, `--clock-y1:${clock.phone.y}`, `--clock-s1:${clock.phone.size}`] : []),
+    ...(nameplate ? [`--plate-x0:${nameplate.x}`, `--plate-y0:${nameplate.y}`, `--plate-w0:${nameplate.w}`] : []),
+    ...(nameplate?.phone ? [`--plate-x1:${nameplate.phone.x}`, `--plate-y1:${nameplate.phone.y}`, `--plate-w1:${nameplate.phone.w}`] : []),
+    ...(nameplate?.wide ? [`--plate-x2:${nameplate.wide.x}`, `--plate-w2:${nameplate.wide.w}`] : []),
+  ].join(';')}
+>
+  <div class="office-plate" data-plate style={`background-image:url(${day.placeholder})`}>
+    <picture>
+      <source type="image/avif" srcset={plateSrcset(dayPath, 'avif')} sizes={sizes} />
+      <source type="image/webp" srcset={plateSrcset(dayPath, 'webp')} sizes={sizes} />
+      <img class="office-shot" src={plateUrl(dayPath, day.fallback, 'jpg')} alt={office.alt} width={day.width} height={day.height} decoding="async" fetchpriority="high" />
+    </picture>
+    {
+      eveningPath && (
+        // The same desk in the evening: fetched and faded in only when the visitor's clock says so (scripts/office/index.ts).
+        <picture class="office-evening" data-evening>
+          <source type="image/avif" data-srcset={plateSrcset(eveningPath, 'avif')} sizes={sizes} />
+          <source type="image/webp" data-srcset={plateSrcset(eveningPath, 'webp')} sizes={sizes} />
+          <img class="office-shot" data-src={plateUrl(eveningPath, plate(eveningPath).fallback, 'jpg')} alt="" width={day.width} height={day.height} decoding="async" />
+        </picture>
+      )
+    }
+    {/*
+      Over his head: where his face comes alive (the talk controller mounts the frame atlas here,
+      once the page is idle; until then, and without one, the photograph shows through).
+      A square from site.yaml → office.face, masked to the outline of his head with a soft edge;
+      nothing else is placed by it.
+    */}
+    <div
+      class="office-face"
+      aria-hidden="true"
+      data-talk-face
+      style={face ? `--face-x:${face.x}%;--face-y:${face.y}%;--face-side:${face.side}%;--face-mask:${faceMask(face.mask)}` : 'display:none'}
+    />
+    {
+      face?.video && (
+        // A video face's square (site.yaml → office.face.video): empty until a conversation is given one
+        // (src/scripts/talk/video-face.ts), and then his head and shoulders are video until it ends.
+        <div class="office-video" aria-hidden="true" data-talk-video style={`--video-x:${face.video.x}%;--video-y:${face.video.y}%;--video-side:${face.video.side}%`} />
+      )
+    }
+    {
+      clock && (
+        // A clock on the wall, at his time (src/scripts/office/clock.ts turns the hands).
+        <div
+          class="office-clock"
+          role="img"
+          aria-label={`The time in ${clock.label || clock.zone}`}
+          data-clock
+          data-zone={clock.zone}
+          data-label={clock.label}
+        >
+          <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            {hours.map((h) => (
+              <line class:list={['clock-mark', { 'is-quarter': h % 3 === 0 }]} x1="50" y1={h % 3 === 0 ? 13 : 14} x2="50" y2={h % 3 === 0 ? 19.5 : 17.5} transform={`rotate(${h * 30} 50 50)`} />
+            ))}
+            {clock.label && (
+              // Half the letter-spacing to the right keeps the spaced word in the middle.
+              <text class="clock-label" x="50.8" y="70.5" text-anchor="middle">
+                {clock.label.toUpperCase()}
+              </text>
+            )}
+            <line class="clock-hand clock-hour" x1="50" y1="54" x2="50" y2="28" data-clock-hour />
+            <line class="clock-hand clock-minute" x1="50" y1="55" x2="50" y2="17" data-clock-minute />
+            <g class="clock-second" data-clock-second>
+              <line x1="50" y1="60" x2="50" y2="15.5" />
+              <circle cx="50" cy="50" r="2" />
+            </g>
+            <circle class="clock-pin" cx="50" cy="50" r="0.9" />
+          </svg>
+        </div>
+      )
+    }
+    {
+      nameplate && (
+        // His name, on a plate on the desk (the link over it is with the props below).
+        <div class="office-nameplate" aria-hidden="true">
+          <span class="nameplate-brass">
+            <span class="nameplate-name">{profile.name}</span>
+          </span>
+        </div>
+      )
+    }
+  </div>
+  <div class="office-grain" aria-hidden="true"></div>
+
+  <div class="office-copy">
+    <h1 class="office-line">
+      <span class="visually-hidden">{profile.name}. </span>
+      {lead} <i>{turn}</i>
+    </h1>
+    {/* Who he is, in the page's own text: read out by screen readers and read by search engines and AI tools. Not drawn: the picture says it. */}
+    {profile.about && <p class="visually-hidden" data-about>{profile.about}</p>}
+    {
+      shortcuts.length > 0 && (
+        <ul class="office-shortcuts" aria-label="Around my desk">
+          {shortcuts.map((p) => {
+            const { tag: Tag, attrs } = wiring(p);
+            return (
+              <li>
+                <Tag class="office-shortcut" data-shortcut={p.id} title={p.note} {...attrs}>
+                  {p.label}
+                </Tag>
+              </li>
+            );
+          })}
+        </ul>
+      )
+    }
+    {
+      talk.enabled && (
+        <>
+          {/*
+            At rest, one slim line: a field, the arrow once there is something to send, and the mic.
+            Asked for (the dot on him, or the field itself), it opens up: the suggestions under the field.
+          */}
+          <form class="office-box" id="talk-prompt-box" data-talk-start data-talk-prompt data-ask-box>
+            {curated && <script type="application/json" data-talk-answers set:html={JSON.stringify(Object.fromEntries(answerFiles.map((f) => [f.q, f.url])))} />}
+            <div class="office-row">
+              <label class="visually-hidden" for="talk-prompt">
+                Ask me anything
+              </label>
+              <input id="talk-prompt" name="q" type="text" maxlength="500" placeholder="Ask me anything…" autocomplete="off" enterkeyhint="send" data-talk-prompt-input />
+              <button type="submit" class="office-send">
+                <span class="visually-hidden">Ask</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 18.5v-13M6.5 11 12 5.5l5.5 5.5" />
+                </svg>
+              </button>
+              <button type="button" class="office-mic" data-talk-voice>
+                <span class="visually-hidden">{talk.title}</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <rect x="9" y="3" width="6" height="12" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                </svg>
+              </button>
+              <button type="button" class="visually-hidden" tabindex="-1" data-talk-text>
+                Type a question
+              </button>
+            </div>
+            {boxChips.length > 0 && (
+              <div class="office-more" data-ask-more>
+                <ul class="office-chips" aria-label={curated ? 'Questions' : 'Suggested questions'}>
+                  {boxChips.map(({ q, mode }) => (
+                    <li data-for={mode}>
+                      <button type="button" class="office-chip" data-talk-ask={q}>
+                        {q}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </form>
+          <p class="office-note" role="status" data-talk-hint>
+            {talk.hint}
+          </p>
+          <noscript>
+            <p class="office-note">Talking to me needs JavaScript.</p>
+          </noscript>
+        </>
+      )
+    }
+  </div>
+
+  {
+    props.length > 0 && (
+      <div class="office-props" role="group" aria-label="Around my desk" data-props>
+        {props.map((p) => {
+          const { tag: Tag, attrs } = wiring(p);
+          const soon = Tag === 'span';
+          return (
+            <Tag class:list={['prop', { 'is-soon': soon }]} data-prop={p.id} data-kind={p.action.kind} data-side={p.side} style={`--x:${p.x};--y:${p.y}`} {...attrs}>
+              <i class="prop-dot" aria-hidden="true" />
+              <span class="prop-label">
+                <b>{p.label}</b>{' '}
+                <em>
+                  <span aria-hidden="true">·</span> {soon ? 'soon' : p.note}
+                </em>
+              </span>
+            </Tag>
+          );
+        })}
+      </div>
+    )
+  }
+  {
+    (nameplate?.href || lamp) && (
+      // Things in the picture that can be pressed but carry no dot.
+      <div class="office-spots" data-spots>
+        {nameplate?.href && (
+          <a class="office-spot office-spot-plate" href={nameplate.href} aria-haspopup="dialog" aria-controls="about" aria-expanded="false" data-nameplate-link data-about-open>
+            <span class="visually-hidden">About {profile.name}</span>
+            {nameplate.note && (
+              <span class="spot-note" aria-hidden="true">
+                {nameplate.note}
+              </span>
+            )}
+          </a>
+        )}
+        {lamp && (
+          <button type="button" class="office-spot office-spot-lamp" aria-pressed="false" style={`--x:${lamp.x};--y:${lamp.y};--w:${lamp.w};--h:${lamp.h}`} data-lamp>
+            <span class="visually-hidden">The lamp: switch the room between day and evening</span>
+          </button>
+        )}
+      </div>
+    )
+  }
+  {office.hint && <p class="office-hint">{office.hint}</p>}
+
+  {
+    talk.enabled && (
+      <div class="office-chat" data-talk-live hidden>
+        <header class="chat-head">
+          <i class="chat-live" aria-hidden="true" />
+          <p class="chat-status">
+            <span class="chat-time" role="timer" data-talk-time hidden />
+            <span role="status" data-talk-status />
+          </p>
+          <canvas class="chat-voice" aria-hidden="true" data-talk-line />
+          <button type="button" class="chat-btn" aria-pressed="false" data-talk-mute>
+            Mute
+          </button>
+          <button type="button" class="chat-btn" data-talk-end>
+            End
+          </button>
+        </header>
+        {/* The time left, as a thin line under the header. */}
+        <div class="chat-countdown" aria-hidden="true" data-talk-bar hidden>
+          <span data-talk-bar-fill />
+        </div>
+        <div class="chat-log" role="log" aria-live="polite" data-talk-log />
+        <p class="visually-hidden" aria-hidden="true" data-talk-cap-user />
+        <p class="visually-hidden" aria-hidden="true" data-talk-cap-ai />
+        {chips.length > 0 && (
+          <ul class="office-chips chat-chips" aria-label={curated ? 'Questions' : 'Suggested questions'} data-talk-chips hidden>
+            {chips.map(({ q, mode }) => (
+              <li data-for={mode}>
+                <button type="button" class="office-chip" data-talk-ask={q}>
+                  {q}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form class="chat-in" data-talk-form hidden>
+          <label class="visually-hidden" for="talk-input">
+            Ask something
+          </label>
+          <input id="talk-input" name="q" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Ask something else…" data-talk-input />
+          <button type="submit" class="office-send">
+            <span class="visually-hidden">Send</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 18.5v-13M6.5 11 12 5.5l5.5 5.5" />
+            </svg>
+          </button>
+        </form>
+      </div>
+    )
+  }
+  {
+    talk.enabled && (
+      // On a phone the chat has no header: this is the sound, in the corner opposite the menu key, while
+      // he talks (office.css, src/scripts/talk/ui.ts). A tap off the chat puts it away.
+      <button type="button" class="office-volume" aria-label="Mute" aria-pressed="false" data-talk-volume>
+        <span class="office-volume-key" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+            <path class="vol-wave" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+            <path class="vol-off" d="m15.5 9.5 5 5m0-5-5 5" />
+          </svg>
+        </span>
+      </button>
+    )
+  }
+
+  {
+    (opens('toy') || opens('tv') || opens('shelf')) && (
+      // Whatever a prop opens in place: a toy's page in a frame, the TV, the bookshelf (src/scripts/office/rooms.ts).
+      <dialog class="room" data-room>
+        <button type="button" class="room-back" data-room-close>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M19 12H5.5M11 6.5 5.5 12l5.5 5.5" />
+          </svg>
+          Back to my desk
+        </button>
+        <h2 class="room-title" data-room-title />
+
+        {opens('toy') && <div class="room-toy" data-room-panel="toy" hidden />}
+
+        {
+          opens('tv') && tvSet && (
+            <section
+              class="tv"
+              data-room-panel="tv"
+              data-region={JSON.stringify(tvSet.region)}
+              data-set={JSON.stringify(tvSet.set)}
+              data-tube={JSON.stringify(tvSet.tube)}
+              data-screen={JSON.stringify(tvSet.screen)}
+              hidden
+            >
+              {/* Laid exactly over the TV's part of the pushed-in photograph (tv.ts sets where). */}
+              <div class="tv-view" data-tv-view>
+                {(['day', 'evening'] as const)
+                  .filter((light) => tvSet.plates[light])
+                  .map((light) => {
+                    const path = tvSet.plates[light];
+                    const info = plate(path);
+                    return (
+                      // Fetched only when the TV is opened: the addresses wait in data-srcset.
+                      // The close-up is drawn wider than the window: the set fills it, and the close-up shows more than the set.
+                      <picture data-tv-plate={light} hidden>
+                        <source type="image/avif" data-srcset={plateSrcset(path, 'avif')} sizes={TV_SIZES} />
+                        <img class="tv-shot" data-src={plateUrl(path, info.widths[0]!, 'webp')} data-srcset={plateSrcset(path, 'webp')} sizes={TV_SIZES} alt="" width={info.width} height={info.height} decoding="async" />
+                      </picture>
+                    );
+                  })}
+                {/* The glass: tv.ts lays this box on its four corners. */}
+                <div class="tv-screen" style={`--round:${tvSet.round}`} data-tv-screen>
+                  {/* The trailer's frame is put here when the TV is opened, and taken out when it is closed. */}
+                  <div class="tv-picture" data-tv-frame />
+                  <div class="tv-static" aria-hidden="true" />
+                  <div class="tv-glass" aria-hidden="true" />
+                  <p class="tv-number" aria-hidden="true">
+                    <b data-tv-number>01</b>
+                  </p>
+                </div>
+                {/* The set's own dials. */}
+                <button type="button" class="tv-knob" style={`--x:${tvSet.knobs.next.x};--y:${tvSet.knobs.next.y};--r:${tvSet.knobs.next.r}`} aria-keyshortcuts="ArrowRight" data-tv-next>
+                  <span class="visually-hidden">Next channel</span>
+                </button>
+                <button type="button" class="tv-knob" style={`--x:${tvSet.knobs.back.x};--y:${tvSet.knobs.back.y};--r:${tvSet.knobs.back.r}`} aria-keyshortcuts="ArrowLeft" data-tv-prev>
+                  <span class="visually-hidden">Previous channel</span>
+                </button>
+              </div>
+              {/* What is on, for readers of the page's text; the set shows each trailer's own title. */}
+              <ol class="visually-hidden" aria-label="Channels">
+                {tvChannels.map((c) => (
+                  <li data-tv-channel data-youtube={c.youtube} data-title={c.title}>
+                    {c.title}
+                  </li>
+                ))}
+              </ol>
+              <p class="visually-hidden" aria-live="polite" data-tv-live />
+            </section>
+          )
+        }
+
+        {
+          opens('shelf') && shelf && (
+            <section class="shelf" data-room-panel="shelf" data-region={JSON.stringify(shelf.region)} data-books={JSON.stringify(bookRow)} hidden>
+              {/* Laid exactly over the shelf in the pushed-in photograph (shelf.ts sets where). */}
+              <div class="shelf-view" data-shelf-view>
+                {(['day', 'evening'] as const)
+                  .filter((light) => shelf.plates[light])
+                  .map((light) => {
+                    const path = shelf.plates[light];
+                    const info = plate(path);
+                    return (
+                      // Fetched only when the shelf is opened: the addresses wait in data-srcset.
+                      <picture data-shelf-plate={light} hidden>
+                        <source type="image/avif" data-srcset={plateSrcset(path, 'avif')} sizes="100vw" />
+                        <img class="shelf-shot" data-src={plateUrl(path, info.widths[0]!, 'webp')} data-srcset={plateSrcset(path, 'webp')} sizes="100vw" alt="" width={info.width} height={info.height} decoding="async" />
+                      </picture>
+                    );
+                  })}
+                <ul class="shelf-books" aria-label="Books on the shelf">
+                  {books.map((b) => (
+                    <li>
+                      <a
+                        class="book"
+                        data-book
+                        href={b.goodreads}
+                        target="_blank"
+                        rel="noopener"
+                        style={`left:${b.box[0]}%;top:${b.box[1]}%;width:${b.box[2]}%;height:${b.box[3]}%`}
+                      >
+                        {/* The card that points at the book (shelf.ts puts it beside it, inside the window). Its cover is fetched when the shelf opens. */}
+                        <span class="book-card" data-book-card>
+                          {b.cover && <img class="book-cover" data-src={b.cover.src} width={b.cover.width} height={b.cover.height} alt="" decoding="async" />}
+                          <span class="book-name">
+                            <b>{b.title}</b>
+                            <span class="visually-hidden">{b.set ? ', the series by ' : ', by '}</span>
+                            <em>{b.author}</em>
+                            <span class="visually-hidden">: on Goodreads, in a new tab</span>
+                          </span>
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                {/* The other things in the close-up that open (the radio): pressing one goes straight there (shelf.ts). */}
+                {alsoOnShelf.map(({ prop, box }) => (
+                  <button type="button" class="shelf-prop" data-shelf-go={prop.id} style={`left:${box.x}%;top:${box.y}%;width:${box.w}%;height:${box.h}%`}>
+                    <i class="prop-dot" aria-hidden="true" />
+                    <span class="prop-label">
+                      <b>{prop.label}</b>{' '}
+                      <em>
+                        <span aria-hidden="true">·</span> {prop.note}
+                      </em>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p class="room-hint" aria-hidden="true">
+                <span class="when-hover">Point at a book to see what it is · click to open it on Goodreads</span>
+                <span class="when-touch">Tap a book to see what it is · tap again to open it on Goodreads</span>
+              </p>
+            </section>
+          )
+        }
+      </dialog>
+    )
+  }
+</section>
+
+{
+  talk.enabled && (
+    <dialog class="outro" aria-labelledby="outro-title" aria-describedby="outro-body" data-talk-modal>
+      <div class="outro-card">
+        <h2 id="outro-title" tabindex="-1" data-talk-modal-title>
+          <span class="outro-title-used">{talk.outro.title}</span>
+          <span class="outro-title-asked">{talk.outro.asked}</span>
+        </h2>
+        <p id="outro-body">{talk.outro.body}</p>
+        <ul class="outro-links" aria-label="How to reach me">
+          {outroLinks.map((link) => (
+            <li>
+              <a class="outro-link" href={link.url} rel={isExternal(link.url) ? 'me noopener' : undefined} target={isExternal(link.url) && !link.url.startsWith('mailto:') ? '_blank' : undefined}>
+                <SocialIcon url={link.url} label={link.label} />
+                <span class="outro-link-label">{link.label}</span>
+                <span class="outro-link-where">{shown(link.url)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <button type="button" class="outro-back" data-talk-modal-close>
+          Back
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
+{
+  (nameplate?.href || opens('about')) && (
+    // About, in place: the laptop's dot (or a name plate) opens it (src/scripts/office/about.ts). The same words are at /about/.
+    <dialog class="sheet" id="about" aria-labelledby="about-about-title" data-about-dialog>
+      <div class="sheet-panel glass">
+        <button type="button" class="sheet-close" aria-label="Close" data-about-close>
+          <span class="sheet-close-key" aria-hidden="true">esc</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+        <div class="sheet-body" tabindex="-1" data-about-body>
+          <AboutSheet level={2} prefix="about-" />
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
+<script>
+  // The office's own behaviour (the props' hints, the evening picture) starts
+  // at once. The talk controller (sessions, audio) is bigger: it loads once the
+  // page has painted and the browser is idle, and starts that come earlier (a
+  // tap, ⌘K's "Talk to me", /?talk=voice|text from another page) are passed on
+  // to it.
+  import { initOffice } from '../scripts/office/index';
+  import { playThroughSilentSwitch } from '../scripts/audio-session';
+  import type { PendingAction } from '../scripts/talk/index';
+
+  type Talk = typeof import('../scripts/talk/index');
+
+  const root = document.querySelector<HTMLElement>('[data-stage]');
+  if (root) {
+    initOffice(root);
+
+    let loading: Promise<Talk> | undefined;
+    let loaded: Talk | undefined;
+    /** The controller exists and has bound the stage's buttons. */
+    let bound = false;
+    const load = () => {
+      loading ??= import('../scripts/talk/index').then((m) => (loaded = m));
+      return loading;
+    };
+    const boot = (pending?: PendingAction) =>
+      load().then(
+        (m) => {
+          m.boot(root, pending);
+          bound = true;
+        },
+        (err) => console.warn('[talk] could not load', err),
+      );
+
+    const whenIdle = () => {
+      if ('requestIdleCallback' in window) requestIdleCallback(() => void boot(), { timeout: 1200 });
+      else setTimeout(() => void boot(), 300);
+    };
+    // After the first contentful paint (or two frames where that can't be observed).
+    let painted = false;
+    const afterPaint = () => {
+      if (painted) return;
+      painted = true;
+      whenIdle();
+    };
+    if (typeof PerformanceObserver === 'function' && PerformanceObserver.supportedEntryTypes?.includes('paint')) {
+      new PerformanceObserver((list, observer) => {
+        if (!list.getEntriesByName('first-contentful-paint').length) return;
+        observer.disconnect();
+        afterPaint();
+      }).observe({ type: 'paint', buffered: true });
+      // A tab opened in the background doesn't paint until it's shown.
+      setTimeout(afterPaint, 2000);
+    } else {
+      requestAnimationFrame(() => requestAnimationFrame(afterPaint));
+    }
+
+    const warm = () => void load();
+    root.addEventListener('pointerenter', warm, { once: true });
+    root.addEventListener('focusin', warm, { once: true });
+    root.addEventListener('touchstart', warm, { once: true, passive: true });
+
+    /** Inside the tap: audio is unlocked here (iOS), or by the controller if it's loaded. */
+    const startNow = (mode: PendingAction['mode'], question?: string) => {
+      if (loaded) {
+        loaded.boot(root, { mode, question });
+        bound = true;
+        return;
+      }
+      // Heard on a phone on silent too (src/scripts/audio-session.ts), voice mode with its microphone.
+      playThroughSilentSwitch(mode === 'voice');
+      const audioContext = new AudioContext();
+      void audioContext.resume();
+      void boot({ mode, question, audioContext });
+    };
+
+    // Taps on the stage's buttons (the prompt box, a suggestion, a prop that asks) before the controller has bound them.
+    const early = (e: Event) => {
+      if (bound) return root.removeEventListener('click', early, true);
+      const target = (e.target as Element).closest<HTMLElement>('[data-talk-voice],[data-talk-text],[data-talk-ask]');
+      if (!target) return;
+      e.preventDefault();
+      e.stopPropagation();
+      root.removeEventListener('click', early, true);
+      startNow(target.hasAttribute('data-talk-voice') ? 'voice' : 'text', target.dataset.talkAsk);
+    };
+    root.addEventListener('click', early, true);
+    // The prompt box, likewise (and never a real form submit).
+    const field = root.querySelector<HTMLInputElement>('[data-talk-prompt-input]');
+    const earlyAsk = (e: Event) => {
+      if (bound) return;
+      const key = e as KeyboardEvent;
+      if (e.type === 'keydown' && (key.key !== 'Enter' || key.shiftKey || key.isComposing)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const text = field?.value.trim();
+      if (!field || !text) return;
+      field.value = '';
+      startNow('text', text);
+    };
+    root.querySelector('[data-talk-prompt]')?.addEventListener('submit', earlyAsk, true);
+    field?.addEventListener('keydown', earlyAsk, true);
+
+    const curated = root.hasAttribute('data-curated');
+
+    // ⌘K's "Talk to me" / "Type a question", dispatched inside the click.
+    // Answers made ahead of time have no microphone: either action opens type mode, on the field.
+    addEventListener('talk:start', (e) => {
+      const mode = (e as CustomEvent<{ mode?: unknown }>).detail?.mode;
+      if (mode !== 'voice' && mode !== 'text') return;
+      startNow(curated ? 'text' : mode);
+    });
+
+    // /?talk=voice|text: the same from other pages. Dropped from the address so a reload doesn't start again.
+    const params = new URLSearchParams(location.search);
+    const fromUrl = params.get('talk');
+    if (params.has('talk')) {
+      params.delete('talk');
+      const query = params.toString();
+      history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+    }
+    if (fromUrl === 'voice' || fromUrl === 'text') {
+      // Answers made ahead of time: /?talk=voice has no microphone either, so it opens the field.
+      void boot({ mode: curated ? 'text' : fromUrl, fromUrl: true });
+    }
+  }
+</script>

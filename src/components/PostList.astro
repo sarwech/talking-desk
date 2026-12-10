@@ -1,0 +1,30 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { monthYear } from '../lib/site';
+
+interface Props {
+  posts: CollectionEntry<'writing'>[];
+  showDescription?: boolean;
+}
+const { posts, showDescription = false } = Astro.props;
+---
+
+<ol class="rows" role="list">
+  {
+    posts.map((post) => (
+      <li class="row">
+        <div class="row-main">
+          <p class="row-head">
+            <a class="row-title" href={`/archive/${post.id}/`}>
+              {post.data.title}
+            </a>
+          </p>
+          {showDescription && <p class="row-sub">{post.data.description}</p>}
+        </div>
+        <span class="row-when">
+          <time datetime={post.data.date.toISOString().slice(0, 10)}>{monthYear(post.data.date)}</time>
+        </span>
+      </li>
+    ))
+  }
+</ol>

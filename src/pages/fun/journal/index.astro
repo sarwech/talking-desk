@@ -1,0 +1,246 @@
+---
+/**
+ * Journal: a scrappy travel journal. Visitors flip through what others have
+ * left in it, and write or draw on a page of their own.
+ *
+ * Markup only. src/scripts/journal/ui.ts fetches the entries from
+ * /api/journal/entries/ and lazy-loads the 3D journal (scene.ts). Nothing on
+ * the page is the site's own words: no title to see, no hints, no labels.
+ * What is to be seen is the book and what visitors put in it; the words a
+ * screen reader needs are here, out of sight.
+ *
+ * The entries and the field are real HTML, so the page works with a screen
+ * reader, without WebGL (or with ?flat) and before any script has run. With
+ * the 3D book up they are out of sight, and what is typed into the field
+ * appears in handwriting on the visitor's page of the book, where they tapped
+ * it; a drag there draws (the list shows such drawings as SVG).
+ *
+ * There is nothing to press when a note is done: it saves itself (ui.ts).
+ *
+ * On its own page the journal looks as it does opened from the desk on the home
+ * page: over the same photograph, blurred and darkened, with the same way back
+ * (OverRoom.astro; Base's `room` makes the page dark whatever the theme).
+ */
+// The handwriting, for the flat page (the 3D book loads it itself: src/scripts/journal/font.ts).
+import '@fontsource/caveat/latin-500.css';
+import '@fontsource/caveat/latin-700.css';
+import Base from '../../../layouts/Base.astro';
+import OverRoom from '../../../components/OverRoom.astro';
+import { LIMITS } from '../../../lib/journal/shape';
+---
+
+<Base title="Journal" description="A scrappy travel journal. Flip through what visitors have left in it, and write or draw on a page of your own." full bare room themeColor="#2a1d14">
+  <OverRoom prop="journal" />
+  <div class="jr" data-journal data-mode="loading">
+    <h1 class="visually-hidden">Journal</h1>
+
+    <div
+      class="jr-stage"
+      style="view-transition-name: fun-journal"
+      data-stage
+      tabindex="0"
+      role="group"
+      aria-label="The journal, lying open"
+      aria-keyshortcuts="ArrowLeft ArrowRight Enter"
+      aria-describedby="jr-keys"
+    >
+      <canvas class="jr-canvas" data-canvas aria-hidden="true"></canvas>
+    </div>
+
+    {/* The same journal as plain HTML. Out of sight (not gone) while the 3D book is up: its field is what the visitor types into. */}
+    <div class="jr-flat">
+      <form class="jr-form" data-form novalidate>
+        <label class="visually-hidden" for="jr-words">Your note: write anything, and sign it if you like</label>
+        <textarea
+          id="jr-words"
+          class="jr-field"
+          data-field="words"
+          name="words"
+          rows="4"
+          maxlength={LIMITS.message}
+          aria-describedby="jr-note"
+          autocomplete="off"
+          autocapitalize="sentences"></textarea>
+        {/* Left empty by people; filled in by bots. */}
+        <div class="jr-web" aria-hidden="true">
+          <label for="jr-website">Website</label>
+          <input id="jr-website" data-field="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+        </div>
+        {/* What the visitor drew in the book, when this plain page is shown instead (it has no pencil). */}
+        <div class="jr-drawing" data-drawing hidden></div>
+        {/* No button: the note saves itself. What went wrong, if anything, is for screen readers: the field turns red for the eye. */}
+        <p class="visually-hidden" id="jr-note" data-note></p>
+      </form>
+
+      <h2 class="visually-hidden" id="jr-entries">In the journal</h2>
+      <ol class="jr-list" aria-labelledby="jr-entries" data-list></ol>
+      <p class="visually-hidden" data-empty hidden>No one has written in it yet. Yours could be the first page.</p>
+    </div>
+
+    <p class="visually-hidden" aria-live="polite" data-live></p>
+    <p class="visually-hidden" id="jr-keys">
+      The arrow keys turn the pages. On your page, a tap or a click writes there and a drag draws; Enter, or any letter, writes where you were. Esc puts the keyboard away. Your note saves itself.
+    </p>
+  </div>
+</Base>
+
+<script>
+  import '../../../scripts/journal/ui';
+</script>
+
+<style>
+  .jr {
+    --paper: #eee1c4;
+    --ink: #2b2420;
+    --red: #a8432f;
+    --hand: 'Journal Hand', 'Caveat', 'Bradley Hand', 'Segoe Print', 'Comic Sans MS', cursive;
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    max-width: 78rem;
+    min-height: 0;
+    margin-inline: auto;
+    padding: clamp(0.5rem, 0.1rem + 2vw, 2rem) 1rem 1rem;
+    text-align: center;
+  }
+
+  /* ── The book ── */
+  .jr-stage {
+    position: relative;
+    flex: 1;
+    min-height: 16rem;
+    margin-inline: -1rem;
+    border-radius: 1.25rem;
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* The book has the keyboard: a ring, and no words; and only while the keys are what is in use (ui.ts, data-pointer). */
+  .jr-stage:focus-visible {
+    outline: none;
+  }
+  .jr:not([data-pointer]) .jr-stage:focus-visible {
+    outline: 2px solid rgb(255 241 214 / 0.45);
+    outline-offset: -2px;
+  }
+  .jr-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  .jr[data-mode='3d'] .jr-canvas {
+    opacity: 1;
+  }
+  .jr[data-mode='flat'] .jr-stage {
+    display: none;
+  }
+
+  /* ── The same journal, flat ── */
+  /* With the book up it is out of sight but still there: a 1px window that can take the cursor
+     (16px type, so phones don't zoom in on it; fixed, so nothing scrolls to it). */
+  .jr:not([data-mode='flat']) .jr-flat {
+    position: fixed;
+    top: 35%;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .jr:not([data-mode='flat']) .jr-field {
+    font-size: 16px;
+  }
+
+  .jr[data-mode='flat'] {
+    overflow-y: auto;
+  }
+  .jr-flat {
+    width: min(100%, 34rem);
+    margin: 0.75rem auto 2rem;
+    padding: 1.75rem 1.5rem 2rem;
+    border-radius: 0.4rem;
+    background:
+      linear-gradient(90deg, rgb(90 60 30 / 0.16), transparent 9%),
+      repeating-linear-gradient(transparent 0 2.05rem, rgb(80 110 140 / 0.14) 2.05rem calc(2.05rem + 1px)),
+      var(--paper);
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.5) inset,
+      0 1.5rem 3rem -1.5rem rgb(40 25 10 / 0.55);
+    color: var(--ink);
+    font: 500 1.45rem/2.05rem var(--hand);
+    text-align: left;
+  }
+  .jr-field {
+    display: block;
+    width: 100%;
+    min-height: 8.2rem;
+    padding: 0.1rem 0.4rem;
+    border: 0;
+    border-bottom: 2px dashed rgb(43 36 32 / 0.35);
+    border-radius: 0;
+    background: rgb(255 255 255 / 0.25);
+    color: inherit;
+    font: inherit;
+    resize: vertical;
+  }
+  .jr-field:focus-visible {
+    outline: 2px solid rgb(43 36 32 / 0.5);
+    outline-offset: 2px;
+  }
+  /* Turned down as it is: the field says so in red, with no words of the page's own. */
+  .jr-field[aria-invalid='true'] {
+    border-bottom-color: var(--red);
+    outline: 2px solid var(--red);
+    outline-offset: 2px;
+  }
+  .jr-web {
+    position: absolute;
+    left: -200vw;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  /* The visitor's own drawing, on the plain page. */
+  .jr-drawing :global(svg) {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    max-height: 16rem;
+    margin-top: 0.6rem;
+  }
+  .jr-list {
+    margin: 2rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .jr-list :global(.jr-entry) {
+    padding-block: 0.5rem;
+    border-bottom: 1px dashed rgb(43 36 32 / 0.25);
+  }
+  .jr-list :global(.jr-words) {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  /* What a visitor drew in the book (it can only be drawn there), cropped to the drawing. */
+  .jr-list :global(.jr-ink) {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    max-height: 16rem;
+    margin-block: 0.3rem;
+  }
+  .jr-list :global(.jr-by) {
+    margin: 0;
+    color: rgb(43 36 32 / 0.72);
+    font-weight: 700;
+    text-align: right;
+  }
+</style>

@@ -1,0 +1,40 @@
+{
+  "name": "talking-desk",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "npm run build && node server.mjs",
+    "check": "astro check",
+    "start": "node server.mjs",
+    "test": "vitest run",
+    "setup:agent": "node scripts/setup-agent.mjs",
+    "eval:guardrails": "node scripts/eval-guardrails.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.6.0",
+    "@astrojs/node": "11.1.11",
+    "@astrojs/rss": "^4.0.19",
+    "@astrojs/sitemap": "^3.7.4",
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource/caveat": "5.3.0",
+    "astro": "^7.4.7",
+    "compression": "1.8.2",
+    "gaussian-splat-renderer-for-lam": "0.0.9-alpha.2",
+    "three": "0.186.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@elevenlabs/elevenlabs-js": "2.77.0",
+    "@types/compression": "1.8.1",
+    "@types/three": "0.186.0",
+    "typescript": "^6.0.3",
+    "vitest": "5.1.0"
+  }
+}

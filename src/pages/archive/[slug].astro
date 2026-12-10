@@ -1,0 +1,60 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { formatPostDate } from '../../lib/site';
+
+export async function getStaticPaths() {
+  const posts = (await getCollection('writing')).sort((a, b) => a.data.date.valueOf() - b.data.date.valueOf());
+  return posts.map((post, i) => ({
+    params: { slug: post.id },
+    props: { post, prev: posts[i - 1], next: posts[i + 1] },
+  }));
+}
+
+interface Props {
+  post: CollectionEntry<'writing'>;
+  prev?: CollectionEntry<'writing'>;
+  next?: CollectionEntry<'writing'>;
+}
+
+const { post, prev, next } = Astro.props;
+const { Content } = await render(post);
+---
+
+<Base title={post.data.title} description={post.data.description} type="article" footer>
+  <meta slot="head" property="article:published_time" content={post.data.date.toISOString()} />
+  <article class="post">
+    <header class="page-head">
+      <p class="post-meta">
+        <a href="/archive/">Archive</a>
+        <span aria-hidden="true">/</span>
+        <time datetime={post.data.date.toISOString().slice(0, 10)}>{formatPostDate(post.data.date)}</time>
+      </p>
+      <h1 class="post-title">{post.data.title}</h1>
+    </header>
+    <div class="prose">
+      <Content />
+    </div>
+  </article>
+
+  <nav class="post-nav" aria-label="More from the archive">
+    {
+      prev ? (
+        <a href={`/archive/${prev.id}/`} rel="prev">
+          <span class="label">← Earlier</span>
+          <span>{prev.data.title}</span>
+        </a>
+      ) : (
+        <span />
+      )
+    }
+    {
+      next && (
+        <a class="next" href={`/archive/${next.id}/`} rel="next">
+          <span class="label">Later →</span>
+          <span>{next.data.title}</span>
+        </a>
+      )
+    }
+  </nav>
+</Base>

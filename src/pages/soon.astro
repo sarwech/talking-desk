@@ -1,0 +1,182 @@
+---
+/**
+ * The teaser: what everyone but the owner is served while the site is still
+ * being worked on. teaser.mjs decides who that is, and server.mjs hands out
+ * this page's file for whatever address was asked for. Its words are in
+ * teaser.json.
+ *
+ * A pane of the same dark glass as About, with nothing of the site behind it:
+ * the room is a few blurred pixels of the evening photograph (the placeholder
+ * the home page paints while its picture loads), and two slow lights move
+ * under the glass. No script, no links, no menu: it stands by itself, so it
+ * is not built on the site's layout, and of the site's styles it has only the
+ * glass (src/styles/glass.css).
+ *
+ * Its <head> still says whose site this is (title, description, schema.org),
+ * so a search for his name finds him while the curtain is down.
+ */
+import '../styles/glass.css';
+import teaser from '../../teaser.json';
+import { plate, site } from '../lib/site';
+import { jsonLd, siteGraph, xHandle } from '../lib/schema';
+
+const { profile } = site;
+const room = plate(site.office.plates.evening || site.office.plates.day);
+// Served at any address, it is the front door: that is the address it gives for itself.
+const origin = new URL(Astro.site ?? Astro.url.origin).origin;
+const home = `${origin}/`;
+const title = String(teaser.title ?? '').trim() || 'Still cooking.';
+const line = String(teaser.line ?? '').trim();
+const words = [title, line].filter(Boolean).join(' ');
+const graph = siteGraph(origin, { url: home, name: profile.title });
+const handle = xHandle();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#17100d" />
+    <title>{profile.title}</title>
+    <meta name="description" content={profile.description} />
+    <link rel="canonical" href={home} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={profile.name} />
+    <meta property="og:title" content={profile.title} />
+    <meta property="og:description" content={words} />
+    <meta property="og:url" content={home} />
+    <meta name="twitter:card" content="summary" />
+    {handle && <meta name="twitter:creator" content={handle} />}
+    {/* Data, not a script that runs: the page's script rules don't apply to it. */}
+    <script is:inline type="application/ld+json" set:html={jsonLd(graph)} />
+  </head>
+  <body class="soon">
+    <div class="soon-room" aria-hidden="true" style={`background-color:${room.colour};background-image:url(${room.placeholder})`}></div>
+    <div class="soon-light soon-light-a" aria-hidden="true"></div>
+    <div class="soon-light soon-light-b" aria-hidden="true"></div>
+    <main class="soon-stage">
+      <div class="soon-pane glass">
+        <h1 class="soon-title">{title}</h1>
+        {line && <p class="soon-line">{line}</p>}
+      </div>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  /* The page has none of the site's styles: its own few, here. */
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html {
+    overflow: hidden;
+    background: #17100d;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body.soon {
+    margin: 0;
+    overflow: hidden;
+    background: #17100d;
+    color: #f8f1ea;
+    color-scheme: dark;
+    /* The site's own face (global.css, --font). */
+    font: 400 1.0625rem/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* The room, as colour only: a handful of pixels, spread over the window and blurred again. */
+  .soon-room {
+    position: fixed;
+    inset: -14%;
+    background-position: center;
+    background-size: cover;
+    filter: blur(52px) saturate(130%) brightness(0.8);
+  }
+  /* Darker towards the edges, as the room is around its lamp. */
+  .soon-room::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(115% 85% at 50% 42%, rgb(14 10 9 / 0.08), rgb(14 10 9 / 0.66));
+  }
+  /* Two lights that move slowly under the glass: what the pane blurs is never quite still. */
+  .soon-light {
+    position: fixed;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .soon-light-a {
+    top: -20vmax;
+    left: -16vmax;
+    width: 64vmax;
+    height: 64vmax;
+    background: radial-gradient(closest-side, rgb(255 122 92 / 0.5), rgb(255 122 92 / 0));
+    animation: soon-drift-a 26s ease-in-out infinite alternate;
+  }
+  .soon-light-b {
+    right: -18vmax;
+    bottom: -22vmax;
+    width: 56vmax;
+    height: 56vmax;
+    background: radial-gradient(closest-side, rgb(255 190 124 / 0.34), rgb(255 190 124 / 0));
+    animation: soon-drift-b 34s ease-in-out infinite alternate;
+  }
+  @keyframes soon-drift-a {
+    to {
+      transform: translate3d(36vw, 28vh, 0) scale(1.14);
+    }
+  }
+  @keyframes soon-drift-b {
+    to {
+      transform: translate3d(-32vw, -26vh, 0) scale(0.9);
+    }
+  }
+
+  .soon-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: clamp(1rem, 5vh, 3.5rem) clamp(1rem, 4vw, 2rem);
+    padding-bottom: max(clamp(1rem, 5vh, 3.5rem), env(safe-area-inset-bottom));
+  }
+  .soon-pane {
+    width: min(27rem, 100%);
+    padding: clamp(1.9rem, 1.2rem + 3vw, 2.75rem) clamp(1.6rem, 1rem + 3vw, 2.6rem);
+    animation: soon-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  /* As the panes of the site come in (global.css, pane-in). */
+  @keyframes soon-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.985);
+    }
+  }
+  /* The same hand as About's title. */
+  .soon-title {
+    margin: 0;
+    font-size: clamp(2.4rem, 1.6rem + 3.6vw, 3.4rem);
+    font-weight: 800;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+  }
+  .soon-line {
+    margin: 0.9rem 0 0;
+    color: var(--muted);
+    font-size: 1.125rem;
+    line-height: 1.4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .soon-light,
+    .soon-pane {
+      animation: none;
+    }
+  }
+</style>

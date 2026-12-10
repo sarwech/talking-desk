@@ -1,0 +1,611 @@
+---
+/**
+ * Dev-only avatar lab: the live face (the frame atlas, the LAM head or the
+ * photo fallback) with its idle life, driven by sliders, synthetic speech or
+ * real audio, over the page's backgrounds. 404s in production builds.
+ */
+import Base from '../../layouts/Base.astro';
+import { site } from '../../lib/site';
+import { VISEMES } from '../../scripts/talk/visemes';
+
+export const prerender = false;
+
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+---
+
+<Base title="Avatar lab" description="Dev-only avatar tuning page.">
+  <meta slot="head" name="robots" content="noindex" />
+  <h1>Avatar lab</h1>
+  <p class="note">
+    Dev only; this page 404s in production. The atlas is the frames in <code>public/face/</code>; for the LAM head put
+    a zip in <code>public/avatar-dev/</code> (gitignored). Move the mouse anywhere to steer the gaze.
+  </p>
+
+  <div class="lab" data-face={site.talk.face}>
+    <div class="stage" id="stage" aria-label="Avatar preview"></div>
+
+    <div class="panel">
+      <fieldset>
+        <legend>Face</legend>
+        <div class="row">
+          <label><input type="radio" name="mode" value="atlas" /> Atlas</label>
+          <label><input type="radio" name="mode" value="lam" /> LAM</label>
+          <label><input type="radio" name="mode" value="photo" /> Photo</label>
+          <output id="kind" aria-live="polite"></output>
+        </div>
+        <label class="wide">Asset URL (atlas manifest or LAM zip) <input id="asset" type="text" spellcheck="false" /></label>
+        <div class="row">
+          <label>Tier <select id="tier"><option value="">auto</option><option>fine</option><option>coarse</option></select></label>
+          <label>Zoom <input id="zoom" type="number" min="0.5" max="4" step="0.1" /></label>
+          <label>Slow-mo <input id="slow" type="number" min="1" max="20" step="1" /></label>
+          <label><input id="reduced" type="checkbox" /> Reduced motion</label>
+        </div>
+        <button type="button" id="reload">Load (reloads the page)</button>
+      </fieldset>
+
+      <fieldset id="atlas-controls">
+        <legend>Atlas: hold by hand</legend>
+        <label class="slider"><span><input id="gaze-on" type="checkbox" /> Gaze x</span><input id="gaze-x" type="range" min="-28" max="28" step="0.5" value="0" /><output></output></label>
+        <label class="slider"><span>Gaze y</span><input id="gaze-y" type="range" min="-20" max="20" step="0.5" value="0" /><output></output></label>
+        <label class="slider"><span><input id="blink-on" type="checkbox" /> Blink</span><input id="blink" type="range" min="0" max="1" step="0.01" value="0" /><output></output></label>
+        <div class="row">
+          <label><input id="vis-on" type="checkbox" /> Visemes by hand</label>
+          <button type="button" id="vis-zero">All to 0</button>
+          <button type="button" id="mouths">Load mouth patches</button>
+        </div>
+        <div class="visemes" id="visemes">
+          {
+            VISEMES.map((v) => (
+              <label class="slider">
+                <span>{v}</span>
+                <input type="range" min="0" max="1" step="0.01" value="0" data-viseme={v} />
+                <output />
+              </label>
+            ))
+          }
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Background</legend>
+        <div class="row" id="bgs">
+          <button type="button" data-bg="page">Page</button>
+          <button type="button" data-bg="talk">Talk gradient</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Speech</legend>
+        <label class="wide">
+          Text
+          <textarea id="text" rows="2">Hi, nice to meet you.</textarea>
+        </label>
+        <div class="row">
+          <label>Rate <input id="cps" type="number" min="4" max="30" step="1" value="14" /> chars/s</label>
+          <button type="button" id="speak">Speak</button>
+          <button type="button" id="stop">Stop</button>
+        </div>
+        <label class="slider">Mouth <input id="mouth" type="range" min="0" max="3" step="0.05" value="1" /><output></output></label>
+        <label class="slider">Jaw <input id="jaw" type="range" min="0" max="3" step="0.05" value="1" /><output></output></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>State</legend>
+        <div class="row" id="states">
+          <button type="button" data-state="Idle">Idle</button>
+          <button type="button" data-state="Listening">Listening</button>
+          <button type="button" data-state="Thinking">Thinking</button>
+          <button type="button" data-state="Responding">Responding</button>
+        </div>
+        <div class="row">
+          <button type="button" id="freeze">Freeze</button>
+          <button type="button" id="resume">Resume</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Real audio</legend>
+        <label class="wide">
+          A sentence line from <code>/api/talk/text</code>, or an ElevenLabs <code>/with-timestamps</code> response
+          <textarea id="clip" rows="2" spellcheck="false"></textarea>
+        </label>
+        <div class="row">
+          <button type="button" id="play">Play</button>
+          <button type="button" id="sample">Load /avatar-dev/sample-tts.json</button>
+        </div>
+      </fieldset>
+    </div>
+  </div>
+
+  <pre id="readout" aria-live="off"></pre>
+</Base>
+
+<script>
+  import { createAvatar, DEFAULT_ZOOM, type AvatarState, type AvatarView } from '../../scripts/talk/avatar';
+  import type { AtlasAvatar } from '../../scripts/talk/avatar-atlas';
+  import type { FaceMotion } from '../../scripts/talk/idle';
+  import { LipSync, type Weights } from '../../scripts/talk/lipsync';
+  import { VISEMES } from '../../scripts/talk/visemes';
+
+  interface Utterance {
+    chars: string[];
+    startsMs: number[];
+    durationsMs: number[];
+    atMs: number;
+    endMs: number; // relative to atMs
+  }
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const params = new URLSearchParams(location.search);
+  const configuredAtlas = document.querySelector<HTMLElement>('.lab')?.dataset.face || '/face/manifest.json';
+  const mode = (['atlas', 'lam', 'photo'] as const).find((m) => m === params.get('mode')) ?? 'atlas';
+  const asset = params.get('asset') ?? (mode === 'lam' ? '/avatar-dev/barbara.zip' : configuredAtlas);
+  const tier = (['fine', 'coarse'] as const).find((t) => t === params.get('tier'));
+  const num = (name: string, fallback: number) => {
+    const v = Number(params.get(name));
+    return params.has(name) && Number.isFinite(v) ? v : fallback;
+  };
+  const zoom = num('zoom', DEFAULT_ZOOM);
+  // Slow-mo stretches the face's own clock, so a few-fps software renderer still catches blinks and saccades.
+  const slow = Math.max(1, num('slow', 1));
+  // Or a stepped clock (?step=ms per rendered frame) that a test script can hold still while it screenshots.
+  const stepped = params.has('step') ? { dt: num('step', 50), t: 0, held: false } : undefined;
+  const reduced = params.get('reduced') === '1' ? true : undefined;
+
+  const lipsync = new LipSync({ mouthGain: num('mouth', 1), jawGain: num('jaw', 1) });
+
+  let utter: Utterance | undefined;
+  let clipLevel: (() => number) | undefined;
+  let last: Weights | undefined;
+  let frames = 0; // renderer frames (LAM polls weights() once per frame)
+  let idleTimer = 0;
+
+  /** ElevenLabs-like timings: ~cps letters per second, pauses at punctuation. */
+  function synthesise(text: string, cps: number) {
+    const chars = [...text];
+    const step = 1000 / cps;
+    const startsMs: number[] = [];
+    const durationsMs: number[] = [];
+    let t = 0;
+    for (const c of chars) {
+      const d = /[.!?]/.test(c) ? step + 320 : c === ',' ? step + 160 : /\s/.test(c) ? step * 0.6 : step;
+      startsMs.push(t);
+      durationsMs.push(d);
+      t += d;
+    }
+    return { chars, startsMs, durationsMs, endMs: t };
+  }
+
+  /** A stand-in for getLevel(): loud on letters, a little lower on spaces, silent in pauses. */
+  function syntheticLevel(u: Utterance, tRel: number): number {
+    if (tRel < 0 || tRel >= u.endMs) return 0;
+    let i = 0;
+    while (i + 1 < u.startsMs.length && u.startsMs[i + 1] <= tRel) i++;
+    const c = u.chars[i];
+    if (/[.,!?;:]/.test(c)) return tRel - u.startsMs[i] < 70 ? 0.15 : 0;
+    const wobble = 0.08 * Math.sin(tRel / 37) + 0.05 * Math.sin(tRel / 13);
+    return /\s/.test(c) ? 0.22 : 0.38 + wobble;
+  }
+
+  const level = () => {
+    if (clipLevel) return clipLevel();
+    return utter ? syntheticLevel(utter, performance.now() - utter.atMs) : 0;
+  };
+  const weights = (): Weights => {
+    frames++;
+    if (stepped && !stepped.held) stepped.t += stepped.dt;
+    last = lipsync.frame(performance.now(), level());
+    return last;
+  };
+  // What the atlas reads instead (as on the home page): Oculus visemes, gated by the level.
+  const visemes = () => lipsync.visemes(performance.now(), level());
+
+  function speak(text: string, cps = 14, delayMs = 150): Utterance {
+    stop();
+    const s = synthesise(text, cps);
+    utter = { ...s, atMs: performance.now() + delayMs };
+    lipsync.onAlignment(s.chars, s.startsMs, s.durationsMs, utter.atMs);
+    setState('Responding');
+    idleTimer = window.setTimeout(() => setState('Idle'), delayMs + s.endMs + 200);
+    return utter;
+  }
+
+  function stop() {
+    lipsync.clear();
+    clipLevel = undefined;
+    clearTimeout(idleTimer);
+    setState('Idle');
+  }
+
+  let view: AvatarView | undefined;
+  let state: AvatarState = 'Idle';
+  function setState(s: AvatarState) {
+    state = s;
+    view?.setState(s);
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#states [data-state]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.state === s));
+    }
+  }
+
+  function setBackground(bg: string) {
+    $('stage').dataset.bg = bg;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#bgs [data-bg]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.bg === bg));
+    }
+  }
+
+  async function playClip(json: string) {
+    const data = JSON.parse(json);
+    const audio: string = data.audio ?? data.audio_base64;
+    const a = data.normalized_alignment ?? data.alignment;
+    const chars: string[] = a.chars ?? a.characters;
+    const starts: number[] = a.starts ?? a.character_start_times_seconds;
+    const ends: number[] = a.ends ?? a.character_end_times_seconds;
+    const bytes = Uint8Array.from(atob(audio), (c) => c.charCodeAt(0));
+    const ctx = new AudioContext();
+    const buffer = await ctx.decodeAudioData(bytes.buffer);
+    const src = new AudioBufferSourceNode(ctx, { buffer });
+    const analyser = new AnalyserNode(ctx, { fftSize: 1024 });
+    src.connect(analyser).connect(ctx.destination);
+    const bins = new Uint8Array(analyser.frequencyBinCount);
+    stop();
+    clipLevel = () => {
+      analyser.getByteFrequencyData(bins);
+      let sum = 0;
+      for (const b of bins) sum += b;
+      return sum / bins.length / 255;
+    };
+    const lead = 0.1;
+    src.start(ctx.currentTime + lead);
+    const atMs = performance.now() + (lead + (ctx.outputLatency || 0)) * 1000;
+    const startsMs = starts.map((s) => s * 1000);
+    const durationsMs = ends.map((e, i) => (e - starts[i]) * 1000);
+    utter = { chars, startsMs, durationsMs, atMs, endMs: buffer.duration * 1000 };
+    lipsync.onAlignment(chars, startsMs, durationsMs, atMs);
+    setState('Responding');
+    src.onended = () => {
+      clipLevel = undefined;
+      setState('Idle');
+      void ctx.close();
+    };
+  }
+
+  // Controls
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="mode"]')) r.checked = r.value === mode;
+  $<HTMLInputElement>('asset').value = asset;
+  $<HTMLSelectElement>('tier').value = tier ?? '';
+  $('atlas-controls').hidden = mode !== 'atlas';
+  $<HTMLInputElement>('zoom').value = String(zoom);
+  $<HTMLInputElement>('slow').value = String(slow);
+  $<HTMLInputElement>('reduced').checked = reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setBackground(params.get('bg') === 'talk' ? 'talk' : 'page');
+
+  function reloadWith() {
+    const next = new URLSearchParams();
+    const picked = document.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value ?? mode;
+    next.set('mode', picked);
+    // Switching between the atlas and the LAM head starts from that kind's own default asset.
+    if (picked === mode) next.set('asset', $<HTMLInputElement>('asset').value.trim());
+    if ($<HTMLSelectElement>('tier').value) next.set('tier', $<HTMLSelectElement>('tier').value);
+    next.set('zoom', $<HTMLInputElement>('zoom').value);
+    if (Number($<HTMLInputElement>('slow').value) > 1) next.set('slow', $<HTMLInputElement>('slow').value);
+    if ($<HTMLInputElement>('reduced').checked) next.set('reduced', '1');
+    if ($('stage').dataset.bg === 'talk') next.set('bg', 'talk');
+    next.set('mouth', String(lipsync.mouthGain));
+    next.set('jaw', String(lipsync.jawGain));
+    return `${location.pathname}?${next}`;
+  }
+  // The LAM renderer can only be created once per page, so switching reloads.
+  $('reload').addEventListener('click', () => location.assign(reloadWith()));
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {
+    r.addEventListener('change', () => location.assign(reloadWith()));
+  }
+  $<HTMLInputElement>('reduced').addEventListener('change', (e) => {
+    if (motion()) motion()!.reducedMotion = (e.target as HTMLInputElement).checked;
+    history.replaceState(null, '', reloadWith());
+  });
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#bgs [data-bg]')) {
+    b.addEventListener('click', () => {
+      setBackground(b.dataset.bg!);
+      history.replaceState(null, '', reloadWith());
+    });
+  }
+
+  for (const [id, key] of [
+    ['mouth', 'mouthGain'],
+    ['jaw', 'jawGain'],
+  ] as const) {
+    const input = $<HTMLInputElement>(id);
+    const out = input.nextElementSibling as HTMLOutputElement;
+    input.value = String(lipsync[key]);
+    const update = () => {
+      lipsync[key] = Number(input.value);
+      out.value = Number(input.value).toFixed(2);
+      history.replaceState(null, '', reloadWith());
+    };
+    input.addEventListener('input', update);
+    out.value = Number(input.value).toFixed(2);
+  }
+
+  $('speak').addEventListener('click', () => {
+    speak($<HTMLTextAreaElement>('text').value, Number($<HTMLInputElement>('cps').value) || 14);
+  });
+  $('stop').addEventListener('click', stop);
+
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#states [data-state]')) {
+    b.addEventListener('click', () => setState(b.dataset.state as AvatarState));
+  }
+  $('freeze').addEventListener('click', () => view?.freeze());
+  $('resume').addEventListener('click', () => view?.resume());
+
+  $('play').addEventListener('click', () => {
+    playClip($<HTMLTextAreaElement>('clip').value).catch((err) => alert(String(err)));
+  });
+  $('sample').addEventListener('click', async () => {
+    const res = await fetch('/avatar-dev/sample-tts.json');
+    if (!res.ok) return alert(`No sample (${res.status})`);
+    $<HTMLTextAreaElement>('clip').value = await res.text();
+  });
+
+  // The face's idle motion and the atlas renderer aren't part of AvatarView; the lab peeks at them.
+  const motion = () => (view as unknown as { motion?: FaceMotion } | undefined)?.motion;
+  const atlas = () => (view as unknown as { atlas?: AtlasAvatar } | undefined)?.atlas;
+
+  // Atlas: hold the gaze, the eyelids or the mouth by hand.
+  const manualVisemes = new Float32Array(VISEMES.length);
+  function applyOverride() {
+    const o = atlas()?.override;
+    if (!o) return;
+    const gaze = $<HTMLInputElement>('gaze-on').checked;
+    o.yaw = gaze ? Number($<HTMLInputElement>('gaze-x').value) : null;
+    o.pitch = gaze ? Number($<HTMLInputElement>('gaze-y').value) : null;
+    o.blink = $<HTMLInputElement>('blink-on').checked ? Number($<HTMLInputElement>('blink').value) : null;
+    o.visemes = $<HTMLInputElement>('vis-on').checked ? manualVisemes : null;
+    if (o.visemes) atlas()?.prepareTalk();
+  }
+  for (const input of document.querySelectorAll<HTMLInputElement>('#atlas-controls input')) {
+    const out = input.type === 'range' ? (input.nextElementSibling as HTMLOutputElement) : undefined;
+    const update = () => {
+      if (out) out.value = Number(input.value).toFixed(input.step === '0.5' ? 1 : 2);
+      const v = input.dataset.viseme;
+      if (v) manualVisemes[VISEMES.indexOf(v as (typeof VISEMES)[number])] = Number(input.value);
+      // Moving a slider switches its group to manual.
+      if (input.id === 'gaze-x' || input.id === 'gaze-y') $<HTMLInputElement>('gaze-on').checked = true;
+      if (input.id === 'blink') $<HTMLInputElement>('blink-on').checked = true;
+      if (v) $<HTMLInputElement>('vis-on').checked = true;
+      applyOverride();
+    };
+    input.addEventListener('input', update);
+    if (out) out.value = Number(input.value).toFixed(input.step === '0.5' ? 1 : 2);
+  }
+  $('vis-zero').addEventListener('click', () => {
+    manualVisemes.fill(0);
+    for (const input of document.querySelectorAll<HTMLInputElement>('#visemes input')) {
+      input.value = '0';
+      (input.nextElementSibling as HTMLOutputElement).value = '0.00';
+    }
+  });
+  $('mouths').addEventListener('click', () => atlas()?.prepareTalk());
+  /** For scripts: hold (or with null, release) the gaze, the eyelids and the mouth. */
+  function hold(o: { yaw?: number | null; pitch?: number | null; blink?: number | null; visemes?: Record<string, number> | null }) {
+    const set = (id: string, v: number) => {
+      const input = $<HTMLInputElement>(id);
+      input.value = String(v);
+      (input.nextElementSibling as HTMLOutputElement).value = v.toFixed(input.step === '0.5' ? 1 : 2);
+    };
+    if (o.yaw !== undefined || o.pitch !== undefined) {
+      $<HTMLInputElement>('gaze-on').checked = o.yaw !== null && o.pitch !== null;
+      if (typeof o.yaw === 'number') set('gaze-x', o.yaw);
+      if (typeof o.pitch === 'number') set('gaze-y', o.pitch);
+    }
+    if (o.blink !== undefined) {
+      $<HTMLInputElement>('blink-on').checked = o.blink !== null;
+      if (o.blink !== null) set('blink', o.blink);
+    }
+    if (o.visemes !== undefined) {
+      $<HTMLInputElement>('vis-on').checked = o.visemes !== null;
+      manualVisemes.fill(0);
+      for (const input of document.querySelectorAll<HTMLInputElement>('#visemes input')) {
+        const w = o.visemes?.[input.dataset.viseme!] ?? 0;
+        manualVisemes[VISEMES.indexOf(input.dataset.viseme as (typeof VISEMES)[number])] = w;
+        input.value = String(w);
+        (input.nextElementSibling as HTMLOutputElement).value = w.toFixed(2);
+      }
+    }
+    applyOverride();
+  }
+  const clock = stepped ? () => stepped.t : () => performance.now() / slow;
+
+  // Readout: the pose and the strongest weights right now.
+  const readout = $('readout');
+  let fps = 0;
+  setInterval(() => {
+    fps = frames;
+    frames = 0;
+  }, 1000);
+  const f = (x: number) => (x >= 0 ? ' ' : '') + x.toFixed(1);
+  setInterval(() => {
+    const m = motion();
+    if (!m) return;
+    const p = m.pose;
+    const mouth = last
+      ? Object.entries(last)
+          .filter(([, v]) => v > 0.005)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([k, v]) => `${k} ${v.toFixed(2)}`)
+          .join('  ')
+      : '';
+    const a = view?.kind === 'atlas' ? atlas() : undefined;
+    const s = a?.stats;
+    const kb = (n: number) => `${(n / 1024).toFixed(0)} KB`;
+    readout.textContent =
+      `${view?.kind}  state ${state}  level ${level().toFixed(2)}  ${view?.kind === 'lam' ? `${fps} fps` : ''}  ${m.following(clock()) ? 'following pointer' : 'glancing'}\n` +
+      `blink ${p.blink.toFixed(2)}  eyes ${f(p.eyeYaw)} ${f(p.eyePitch)}  head ${f(p.headYaw)} ${f(p.headPitch)} ${f(p.headRoll)}  brows ${p.browInner.toFixed(2)}\n` +
+      (a && s
+        ? `cell ${a.cell}  tier ${a.tier}  loaded: ${a.canvas?.dataset.tiers ?? 'first frame'}  canvas ${a.canvas?.width}px  decoded ${s.decoded}\n` +
+          `bytes: first ${kb(s.bytes.first)}  coarse ${kb(s.bytes.coarse)}  fine ${kb(s.bytes.fine)}  mouths ${kb(s.bytes.mouths)}\n` +
+          `frames ${s.frames}  draws ${s.draws}  frame ${(s.frameMs / Math.max(1, s.frames)).toFixed(3)} ms avg / ${s.maxFrameMs.toFixed(1)} max  draw ${(s.drawMs / Math.max(1, s.draws)).toFixed(3)} ms avg / ${s.maxDrawMs.toFixed(1)} max\n` +
+          `mouth ${a.mouth}`
+        : mouth);
+  }, 100);
+
+  const ready = (async () => {
+    view = await createAvatar({
+      atlasUrl: mode === 'atlas' ? asset : undefined,
+      atlasTier: tier,
+      assetUrl: mode === 'lam' ? asset : undefined,
+      // The atlas starts from its own neutral frame, as the home page does.
+      photoUrl: mode === 'atlas' ? new URL('neutral.webp', new URL(asset, location.href)).pathname : '/me.jpg',
+      zoom,
+      clock,
+      reducedMotion: reduced,
+      load: params.get('load') === 'idle' ? 'idle' : 'now',
+    });
+    view.setDrivers({ weights, visemes, level });
+    view.setState(state);
+    await view.mount($('stage'));
+    $<HTMLOutputElement>('kind').value = `showing: ${view.kind}`;
+    const kind = await view.ready;
+    $<HTMLOutputElement>('kind').value = `showing: ${kind}`;
+    applyOverride();
+    return kind;
+  })();
+
+  Object.assign(window, {
+    __lab: {
+      ready,
+      speak,
+      stop,
+      setState,
+      setBackground,
+      lipsync,
+      motion,
+      atlas,
+      hold,
+      clock,
+      stepped,
+      view: () => view,
+      freeze: () => view?.freeze(),
+      resume: () => view?.resume(),
+      last: () => last,
+      fps: () => fps,
+      level,
+      utter: () => utter,
+    },
+  });
+</script>
+
+<style>
+  .note {
+    color: var(--muted);
+  }
+  .lab {
+    display: grid;
+    gap: 1.25rem;
+  }
+  @media (min-width: 40rem) {
+    .lab {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+  .stage {
+    aspect-ratio: 1;
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+    background: var(--bg);
+    transition: background-color 0.6s ease;
+  }
+  .stage[data-bg='talk'] {
+    background: linear-gradient(160deg, #f17e5f, #e8573f 55%, #d9472f);
+  }
+  .panel {
+    display: grid;
+    gap: 0.75rem;
+    font-size: 0.9rem;
+  }
+  fieldset {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin: 0;
+    padding: 0.5rem 0.75rem 0.75rem;
+    display: grid;
+    gap: 0.5rem;
+  }
+  legend {
+    font-weight: 600;
+    padding-inline: 0.25rem;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+  .wide {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .slider {
+    display: grid;
+    grid-template-columns: 4.5rem 1fr 2.5rem;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .visemes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.15rem 1rem;
+  }
+  .visemes .slider {
+    grid-template-columns: 1.75rem 1fr 2.25rem;
+  }
+  fieldset[hidden] {
+    display: none;
+  }
+  select {
+    font: inherit;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.25rem 0.4rem;
+  }
+  input[type='text'],
+  input[type='number'],
+  textarea {
+    font: inherit;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.3rem 0.45rem;
+    width: 100%;
+  }
+  input[type='number'] {
+    width: 4.5rem;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.3rem 0.65rem;
+    cursor: pointer;
+  }
+  button[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  #readout {
+    font: 0.8rem/1.4 var(--mono);
+    color: var(--muted);
+    min-height: 4.5em;
+    margin-top: 1rem;
+    white-space: pre-wrap;
+  }
+</style>

@@ -1,0 +1,25 @@
+A photorealistic 16:9 photograph: a still frame from a YouTube talking-head video filmed in a small home office. All positions are as seen in the picture.
+
+Hard requirements:
+
+1. ONE DESK ONLY. A single light-oak desk spans the full width of the bottom of the picture. There is no second desk or table.
+
+2. THE MAN from images 1 and 2 sits behind that desk, right of centre: the middle of his face is 60% of the way across from the left edge. Keep his identity exactly: mid-thirties, thick dark wavy hair with only a few grey strands, dark eyebrows, light dark stubble with a thin moustache and a short chin goatee, the same face shape, eyes, nose and lips. Relaxed, friendly, neutral expression, mouth closed, looking straight into the camera. Plain navy crew-neck sweatshirt. He is framed from the lower chest up, his eyes on the upper-third line, his forearms resting on the desk.
+
+3. ON THE DESK, from left to right. He is a software engineer:
+   a) near the back edge at the left: a small open laptop turned towards him, with a dark code editor on its screen, and a steaming ceramic mug;
+   b) DIRECTLY IN FRONT OF HIM, between him and the camera: a compact computer keyboard with cream keycaps and a few coral-red keys, and a small cream mouse, on a thin grey felt mat;
+   c) beside his arm at the right, small in the frame: the loop station from image 3, exactly that design (a flat charcoal looper with four round pads with glowing rings in coral, amber, teal and violet, a small amber screen and a wide green play bar, together with its coral-red two-octave piano keys);
+   d) at the front right: an open, worn leather journal with a pencil.
+
+4. BEHIND HIM ON THE RIGHT, in the style of the room in image 5: vertical light-oak slats; two short floating oak shelves at about head height, with the radio from image 4 (exactly that design: coral-red body, cream front, brass round grille, leather handle) facing the camera, a trailing pothos, a small bonsai and a few books; below them a small vintage cream CRT television with a softly glowing screen on a low oak cabinet; a tall washi paper floor lantern; a large monstera at the far right edge.
+
+5. THE LEFT HALF of the wall above the desk is empty, smooth peach-white plaster in warm sunlight, with soft shadows of window panes and leaves. A tall window is at the far left edge. Late golden-hour light comes from the left and lights him warmly.
+
+Camera: a mirrorless camera at his eye level, 35mm lens, about 1.5 m in front of him, looking very slightly down so we see the top of the desk. Correct perspective and real-world scale.
+
+Look: an unretouched photograph from a full-frame camera, with natural skin texture, real fabric and wood grain, true-to-life colour, and a slight natural depth of field. Warm, informal and lived-in: the soft warmth of the film "Her" mixed with Japandi calm. Not an illustration, not a painting, not CGI.
+
+No text overlays, captions, logos or watermarks, and no other people.
+
+LAYOUT: image 6 is a rough layout sketch made of flat coloured boxes with labels. Place the man and every object where the sketch shows them, at about those sizes: in particular he sits right of centre (the middle of his face is 58% of the way across), and the left part of the wall stays empty. The sketch only shows positions: its flat boxes, colours, outlines and words must not appear in the photograph.

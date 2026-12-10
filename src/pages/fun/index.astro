@@ -1,0 +1,416 @@
+---
+/**
+ * Fun: a carousel of small 3D toys. Each live card runs the toy's real scene
+ * as a preview (src/scripts/fun/previews.ts); tapping it opens the toy, and
+ * the card grows into the page where the browser supports view transitions.
+ */
+import Base from '../../layouts/Base.astro';
+import { site, visibleMinis, miniHref } from '../../lib/site';
+
+const toys = visibleMinis();
+
+// A live toy needs its page, src/pages/fun/<slug>/index.astro; fail the build rather than link to a 404.
+const pages = new Set(Object.keys(import.meta.glob('./*/index.astro')).map((p) => p.split('/')[1]));
+const missing = toys.filter((m) => m.status === 'live' && !pages.has(m.slug));
+if (missing.length) {
+  throw new Error(`site.yaml fun items marked live without a page: ${missing.map((m) => `src/pages/fun/${m.slug}/index.astro`).join(', ')}`);
+}
+---
+
+<Base title="Fun" description={`Small 3D toys by ${site.profile.name}. Tap one to play.`} full>
+  <div class="fun" data-fun>
+    <h1 class="fun-title">Fun</h1>
+
+    <div class="fun-track" data-track role="list" aria-label="Toys" tabindex="-1">
+      {
+        toys.map((toy, i) => {
+          const url = miniHref(toy);
+          return (
+            <article class:list={['fun-card', { 'is-soon': !url }]} data-card data-index={i} role="listitem" aria-label={toy.title}>
+              {url ? (
+                <a class="fun-open" href={url} aria-label={`Open ${toy.title}`}>
+                  <span class="fun-stage" style={`view-transition-name: fun-${toy.slug}`}>
+                    <canvas class="fun-canvas" data-preview={toy.slug} aria-hidden="true" />
+                    <span class="fun-loading" aria-hidden="true" />
+                  </span>
+                </a>
+              ) : (
+                <span class="fun-stage fun-stage-soon" aria-hidden="true">
+                  <span class="fun-soon-badge">Soon</span>
+                </span>
+              )}
+              <div class="fun-caption">
+                <h2 class="fun-name" style={url ? `view-transition-name: fun-title-${toy.slug}` : undefined}>
+                  {url ? <a href={url}>{toy.title}</a> : toy.title}
+                </h2>
+                <p class="fun-desc">{toy.description}</p>
+              </div>
+            </article>
+          );
+        })
+      }
+    </div>
+
+    <div class="fun-nav">
+      <button type="button" class="fun-arrow" data-prev aria-label="Previous">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6 8.5 12l6 6" /></svg>
+      </button>
+      <div class="fun-dots" aria-hidden="true">
+        {toys.map((_, i) => <span class="fun-dot" data-dot={i} />)}
+      </div>
+      <button type="button" class="fun-arrow" data-next aria-label="Next">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg>
+      </button>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { startPreviews } from '../../scripts/fun/previews';
+
+  const root = document.querySelector<HTMLElement>('[data-fun]');
+  if (root) {
+    const track = root.querySelector<HTMLElement>('[data-track]')!;
+    const cards = [...root.querySelectorAll<HTMLElement>('[data-card]')];
+    const dots = [...root.querySelectorAll<HTMLElement>('[data-dot]')];
+    const prev = root.querySelector<HTMLButtonElement>('[data-prev]')!;
+    const next = root.querySelector<HTMLButtonElement>('[data-next]')!;
+    let current = 0;
+
+    const centreOf = (el: HTMLElement) => el.offsetLeft + el.offsetWidth / 2 - track.clientWidth / 2;
+    const go = (i: number, smooth = true) => {
+      const k = Math.max(0, Math.min(cards.length - 1, i));
+      track.scrollTo({ left: centreOf(cards[k]), behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+    };
+    const update = () => {
+      const mid = track.scrollLeft + track.clientWidth / 2;
+      let best = 0;
+      cards.forEach((c, k) => {
+        if (Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid) < Math.abs(cards[best].offsetLeft + cards[best].offsetWidth / 2 - mid)) best = k;
+      });
+      current = best;
+      cards.forEach((c, k) => c.toggleAttribute('data-current', k === best));
+      dots.forEach((d, k) => d.toggleAttribute('data-on', k === best));
+      prev.disabled = best === 0;
+      next.disabled = best === cards.length - 1;
+    };
+    track.addEventListener('scroll', () => requestAnimationFrame(update), { passive: true });
+    window.addEventListener('resize', () => go(current, false));
+    prev.addEventListener('click', () => go(current - 1));
+    next.addEventListener('click', () => go(current + 1));
+    // Drag with a mouse (touch and trackpads scroll natively). A drag never counts as a click.
+    let drag: { id: number; x: number; left: number; t: number; moved: boolean } | null = null;
+    let justDragged = false;
+    track.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { id: e.pointerId, x: e.clientX, left: track.scrollLeft, t: performance.now(), moved: false };
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < 6) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        track.setPointerCapture(e.pointerId);
+        track.dataset.dragging = '';
+      }
+      track.scrollLeft = drag.left - dx;
+    });
+    const endDrag = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      if (!d.moved) return;
+      delete track.dataset.dragging;
+      justDragged = true;
+      setTimeout(() => (justDragged = false), 0);
+      // A flick or a drag past 60px moves one card that way (a long drag can go further).
+      const dx = e.clientX - d.x;
+      const fast = Math.abs(dx) / Math.max(1, performance.now() - d.t) > 0.4;
+      const start = cards.findIndex((c) => Math.abs(centreOf(c) - d.left) < c.offsetWidth / 2);
+      update();
+      go(current === start && (fast || Math.abs(dx) > 60) ? current + (dx < 0 ? 1 : -1) : current);
+    };
+    track.addEventListener('pointerup', endDrag);
+    track.addEventListener('pointercancel', endDrag);
+    track.addEventListener('dragstart', (e) => e.preventDefault());
+    track.addEventListener('click', (e) => {
+      if (justDragged) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    // A side card comes to the middle first; the middle one opens.
+    cards.forEach((card, k) =>
+      card.addEventListener('click', (e) => {
+        if (k === current) return;
+        e.preventDefault();
+        go(k);
+      }),
+    );
+    document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.documentElement.classList.contains('menu-open')) return;
+      if (e.key === 'ArrowLeft') go(current - 1);
+      else if (e.key === 'ArrowRight') go(current + 1);
+      else return;
+      e.preventDefault();
+    });
+    // Back from a toy: come back to the same card.
+    const last = sessionStorage.getItem('fun:card');
+    const from = cards.findIndex((c) => c.querySelector(`a[href="${last}"]`));
+    if (from > 0) go(from, false);
+    root.querySelectorAll<HTMLAnchorElement>('a[href^="/fun/"]').forEach((a) =>
+      a.addEventListener('click', () => {
+        try {
+          sessionStorage.setItem('fun:card', a.getAttribute('href')!);
+        } catch {
+          // Storage off.
+        }
+      }),
+    );
+    update();
+    startPreviews(root);
+  }
+</script>
+
+<style>
+  .fun {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: clamp(0.75rem, 2vh, 1.5rem);
+    --card-w: min(56rem, 74vw);
+  }
+  .fun-title {
+    margin: 0;
+    padding-block: clamp(0.5rem, 0.1rem + 2vw, 2rem) clamp(0.25rem, 1vh, 0.75rem);
+    font-size: clamp(2.1rem, 1.5rem + 3vw, 3rem);
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    text-align: center;
+  }
+
+  .fun-track {
+    display: flex;
+    flex: 1;
+    gap: clamp(1rem, 3vw, 2.5rem);
+    min-height: 0;
+    padding-inline: calc((100% - var(--card-w)) / 2);
+    padding-block: 0.5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    outline: none;
+  }
+  .fun-track[data-dragging] {
+    scroll-snap-type: none;
+    cursor: grabbing;
+  }
+  .fun-track[data-dragging] .fun-card {
+    pointer-events: none;
+  }
+  @media (pointer: fine) {
+    .fun-track {
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  }
+  .fun-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fun-card {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: var(--card-w);
+    min-height: 0;
+    scroll-snap-align: center;
+    opacity: 0.45;
+    transform: scale(0.92);
+    transition:
+      opacity 0.4s,
+      transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+    cursor: pointer;
+  }
+  .fun-card[data-current] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .fun-open {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    border-radius: 1.75rem;
+    color: inherit;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .fun-open:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+  .fun-stage {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-height: 12rem;
+    overflow: hidden;
+    border-radius: 1.75rem;
+    background:
+      radial-gradient(120% 90% at 50% 20%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%),
+      color-mix(in srgb, var(--fg) 3%, var(--bg));
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      0 30px 60px -40px rgb(60 30 15 / 0.35);
+    transition:
+      box-shadow 0.3s,
+      transform 0.3s;
+  }
+  .fun-card[data-current] .fun-open:hover .fun-stage {
+    transform: translateY(-3px);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, var(--line)),
+      0 40px 70px -40px rgb(60 30 15 / 0.45);
+  }
+  .fun-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .fun-loading {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 2px solid var(--line);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: fun-spin 0.9s linear infinite;
+  }
+  [data-live] .fun-loading {
+    display: none;
+  }
+  @keyframes fun-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  .fun-stage-soon {
+    display: grid;
+    place-items: center;
+    background:
+      repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in srgb, var(--fg) 3%, transparent) 14px 15px),
+      color-mix(in srgb, var(--fg) 3%, var(--bg));
+  }
+  .fun-soon-badge {
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font: 600 0.8rem/1 var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .fun-caption {
+    padding: 0.85rem 0.25rem 0;
+    text-align: center;
+  }
+  .fun-name {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .fun-name a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .fun-desc {
+    margin: 0.2rem 0 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .fun-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding-top: 0.75rem;
+  }
+  .fun-arrow {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--raised, transparent);
+    color: var(--fg);
+    cursor: pointer;
+  }
+  .fun-arrow:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .fun-arrow svg {
+    width: 1.2rem;
+    height: 1.2rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .fun-dots {
+    display: flex;
+    gap: 0.45rem;
+  }
+  .fun-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 999px;
+    background: var(--line);
+    transition:
+      width 0.3s,
+      background 0.3s;
+  }
+  .fun-dot[data-on] {
+    width: 1.4rem;
+    background: var(--accent);
+  }
+
+  @media (max-width: 640px) {
+    .fun {
+      --card-w: 84vw;
+    }
+    .fun-arrow {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fun-card,
+    .fun-stage,
+    .fun-dot {
+      transition: none;
+    }
+    .fun-loading {
+      animation: none;
+    }
+  }
+</style>

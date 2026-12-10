@@ -1,0 +1,156 @@
+---
+import '../styles/global.css';
+import Logo from '../components/Logo.astro';
+import ThemeToggle from '../components/ThemeToggle.astro';
+import CommandMenu from '../components/CommandMenu.astro';
+import SocialIcon from '../components/SocialIcon.astro';
+import { site, isExternal, hasArchive } from '../lib/site';
+import { jsonLd, siteGraph, xHandle } from '../lib/schema';
+
+interface Props {
+  /** Page-specific title; the site title is used when omitted. */
+  title?: string;
+  description?: string;
+  type?: 'website' | 'article';
+  /** Full-viewport page (the home stage): `main` fills the window below the top bar, no column, no footer. */
+  full?: boolean;
+  /** The tiny footer (the Archive pages). */
+  footer?: boolean;
+  /** No top bar: the page has its own way out (About, a pane over the photograph with a close button). */
+  bare?: boolean;
+  /** One colour for the browser's own bars, whatever the theme (the home page: its photograph decides). */
+  themeColor?: string;
+  /** The page lies over the room, as a toy opened in place on the home page does (OverRoom.astro): dark, whatever the theme. */
+  room?: boolean;
+}
+
+const { profile } = site;
+const { title, description = profile.description, type = 'website', full = false, footer = false, bare = false, themeColor, room = false } = Astro.props;
+const fullTitle = title ? `${title} · ${profile.name}` : profile.title;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const path = Astro.url.pathname;
+const isHome = path === '/';
+const year = new Date().getFullYear();
+// Who he is, for search engines and AI tools (schema.org): on every page, with the About page as his profile.
+const origin = new URL(Astro.site ?? Astro.url.origin).origin;
+const graph = siteGraph(origin, { url: canonical.href, name: fullTitle, about: path === '/about/' });
+const handle = xHandle();
+/** The walkthrough as the home page's og:video (below). */
+const OG_VIDEO = false;
+---
+
+<!doctype html>
+<html lang="en" class:list={{ 'over-room': room }}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content={room ? 'dark' : 'light dark'} />
+    {
+      themeColor ? (
+        <meta name="theme-color" content={themeColor} data-fixed />
+      ) : (
+        <>
+          <meta name="theme-color" content="#faf5ef" media="(prefers-color-scheme: light)" />
+          <meta name="theme-color" content="#1b1614" media="(prefers-color-scheme: dark)" />
+        </>
+      )
+    }
+    <script is:inline src="/theme.js"></script>
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {hasArchive && <link rel="alternate" type="application/rss+xml" title={`${profile.name}: archive`} href="/rss.xml" />}
+    <meta property="og:type" content={type} />
+    <meta property="og:site_name" content={profile.name} />
+    <meta property="og:title" content={title ?? profile.title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    {/* The picture a shared link shows (public/og.jpg): replace it with a screenshot of your own desk. */}
+    <meta property="og:image" content={`${origin}/og.jpg`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={`${profile.name}'s desk: a laptop, books, a radio, a TV and a loop station to click`} />
+    {
+      // The home page's link can also carry a walkthrough (public/og.mp4, 36 s, 720p): where a preview can
+      // play video (iMessage, Discord, Slack, Telegram) it plays; elsewhere the picture above stands in.
+      // Off for now: the one there plays the old answer about VEED (December 2026). Back on once it's recorded again.
+      OG_VIDEO && path === '/' && (
+        <>
+          <meta property="og:video" content={`${origin}/og.mp4`} />
+          <meta property="og:video:secure_url" content={`${origin}/og.mp4`} />
+          <meta property="og:video:type" content="video/mp4" />
+          <meta property="og:video:width" content="1280" />
+          <meta property="og:video:height" content="720" />
+        </>
+      )
+    }
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={`${origin}/og.jpg`} />
+    {handle && <meta name="twitter:creator" content={handle} />}
+    {/* Data, not a script that runs: the page's script rules don't apply to it. */}
+    <script is:inline type="application/ld+json" set:html={jsonLd(graph)} />
+    <slot name="head" />
+  </head>
+  <body class:list={{ 'is-full': full, 'is-home': isHome }}>
+    <a class="skip" href="#main">Skip to content</a>
+    {
+      !bare && (
+        <header class="topbar">
+          {/*
+            No links hang here: every page is in the quick menu (⌘K), and on the home page the room
+            is the menu. Other pages keep his name, as the way home; the home page has it on the desk.
+          */}
+          {
+            isHome ? (
+              <span class="brand-none" />
+            ) : (
+              <a class="brand" href="/">
+                <Logo size={24} />
+                <span class="brand-name">{profile.name}</span>
+              </a>
+            )
+          }
+          <nav class="topnav" aria-label="Site">
+            <button type="button" class="menu-btn" aria-label="Quick menu" aria-haspopup="dialog" aria-controls="cmdk" aria-keyshortcuts="Meta+K Control+K /" data-menu-open>
+              <kbd class="menu-btn-key" data-menu-key>⌘K</kbd>
+            </button>
+            {/* The photograph decides how the home page looks; the toggle is in ⌘K there. */}
+            {!isHome && <ThemeToggle />}
+          </nav>
+        </header>
+      )
+    }
+
+    <main id="main" class={full ? 'main-full' : 'wrap'}>
+      <slot />
+    </main>
+
+    {
+      footer && (
+        <footer class="wrap">
+          <div class="foot">
+            <ul class="social-links" aria-label="Elsewhere">
+              {[...profile.links, { label: 'RSS', url: '/rss.xml' }].map((link) => (
+                <li>
+                  <a
+                    class="social-link"
+                    href={link.url}
+                    rel={isExternal(link.url) ? 'me' : undefined}
+                    aria-label={link.label}
+                    title={link.label}
+                  >
+                    <SocialIcon url={link.url} label={link.label} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p>© {year} {profile.name}</p>
+          </div>
+        </footer>
+      )
+    }
+
+    <CommandMenu />
+  </body>
+</html>

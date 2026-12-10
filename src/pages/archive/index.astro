@@ -1,0 +1,16 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import PostList from '../../components/PostList.astro';
+import { site } from '../../lib/site';
+
+const posts = (await getCollection('writing')).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+---
+
+<Base title={site.archive.label} description={site.archive.description || `Old posts by ${site.profile.name}.`} footer>
+  <header class="page-head">
+    <h1 class="page-title">{site.archive.label}</h1>
+    {site.archive.description && <p class="lede">{site.archive.description}</p>}
+  </header>
+  <PostList posts={posts} showDescription />
+</Base>

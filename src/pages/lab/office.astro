@@ -1,0 +1,250 @@
+---
+/**
+ * Dev-only: the office photographs with a grid, for reading off the numbers
+ * that persona/site.yaml keeps (everything there that depends on a picture).
+ * 404s in production.
+ *
+ *   npm run dev, then /lab/office/
+ *
+ * The desk: every prop's dot, his head (subject), the wall's limits, the
+ * square his face comes alive in with the outline of its mask, and the region
+ * the bookshelf's close-up shows. The shelf: every book's box. Move the pointer
+ * to read a position in percent of the picture (and, inside the face's square
+ * or the shelf's region, in percent of that); click to copy it.
+ */
+import { site, plate, plateUrl, shelfBooks } from '../../lib/site';
+
+export const prerender = false;
+
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const { office } = site;
+const widest = (path: string) => plateUrl(path, plate(path).widths.at(-1)!, 'webp');
+const views = [
+  { id: 'desk-day', label: 'Desk, day', src: widest(office.plates.day), kind: 'desk' },
+  ...(office.plates.evening ? [{ id: 'desk-evening', label: 'Desk, evening', src: widest(office.plates.evening), kind: 'desk' }] : []),
+  ...(office.shelf?.plates.day ? [{ id: 'shelf-day', label: 'Shelf, day', src: widest(office.shelf.plates.day), kind: 'shelf' }] : []),
+  ...(office.shelf?.plates.evening ? [{ id: 'shelf-evening', label: 'Shelf, evening', src: widest(office.shelf.plates.evening), kind: 'shelf' }] : []),
+];
+const ratio = plate(office.plates.day).width / plate(office.plates.day).height;
+const face = office.face;
+// The face's square is `side` percent of the picture's width: that is side * ratio percent of its height.
+const square = face ? { x: face.x, y: face.y, w: face.side, h: face.side * ratio } : null;
+const outline = face?.mask && square ? face.mask.outline.map(([x, y]) => `${square.x + (x / 100) * square.w},${square.y + (y / 100) * square.h}`).join(' ') : '';
+const books = shelfBooks().filter((b) => b.box.length === 4);
+const lines = Array.from({ length: 19 }, (_, i) => (i + 1) * 5);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Office: measuring</title>
+    <style is:inline>
+      html,
+      body {
+        margin: 0;
+        background: #17181c;
+        color: #f2ede4;
+        font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.25rem;
+        align-items: center;
+        padding: 0.6rem 0.9rem;
+        background: #17181cf2;
+      }
+      header label {
+        display: inline-flex;
+        gap: 0.35rem;
+        align-items: center;
+      }
+      output {
+        margin-left: auto;
+        font-size: 15px;
+        white-space: pre;
+      }
+      .sheet {
+        position: relative;
+        margin: 0 0.9rem 2rem;
+        cursor: crosshair;
+      }
+      .sheet img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .sheet svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      .sheet [hidden] {
+        display: none;
+      }
+      .grid line {
+        stroke: #fff;
+        stroke-width: 1;
+        opacity: 0.16;
+        vector-effect: non-scaling-stroke;
+      }
+      .grid line.ten {
+        opacity: 0.38;
+      }
+      .mark {
+        fill: none;
+        stroke: #ff5a3c;
+        stroke-width: 1.5;
+        vector-effect: non-scaling-stroke;
+      }
+      .mark.soft {
+        stroke: #ffd26a;
+        stroke-dasharray: 5 4;
+      }
+      .tag {
+        position: absolute;
+        padding: 0 0.3em;
+        background: #17181ccc;
+        color: #ffd26a;
+        font-size: 11px;
+        white-space: nowrap;
+        pointer-events: none;
+        transform: translate(6px, -50%);
+      }
+      .tick {
+        position: absolute;
+        padding: 0 0.2em;
+        background: #17181c99;
+        color: #fff;
+        font-size: 10px;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      {
+        views.map((v, i) => (
+          <label>
+            <input type="radio" name="view" value={v.id} checked={i === 0} /> {v.label}
+          </label>
+        ))
+      }
+      <label><input type="checkbox" data-marks checked /> what site.yaml says</label>
+      <output data-readout>move the pointer over the picture</output>
+    </header>
+
+    {
+      views.map((v, i) => (
+        <div class="sheet" data-sheet={v.id} data-kind={v.kind} hidden={i !== 0}>
+          <img src={v.src} alt="" />
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="grid">
+            {lines.map((p) => (
+              <>
+                <line class={p % 10 === 0 ? 'ten' : ''} x1={p} y1="0" x2={p} y2="100" />
+                <line class={p % 10 === 0 ? 'ten' : ''} x1="0" y1={p} x2="100" y2={p} />
+              </>
+            ))}
+          </svg>
+          {lines.filter((p) => p % 10 === 0).map((p) => (
+            <>
+              <span class="tick" style={`left:${p}%;top:2px;transform:translateX(3px)`}>{p}</span>
+              <span class="tick" style={`top:${p}%;left:3px;transform:translateY(2px)`}>{p}</span>
+            </>
+          ))}
+          <div data-marked>
+            {v.kind === 'desk' ? (
+              <>
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                  {/* His head: the middle of his face, the top of his hair, under his chin. */}
+                  <line class="mark soft" x1={office.subject.x - 6} y1={office.subject.top} x2={office.subject.x + 6} y2={office.subject.top} />
+                  <line class="mark soft" x1={office.subject.x - 6} y1={office.subject.bottom} x2={office.subject.x + 6} y2={office.subject.bottom} />
+                  <line class="mark" x1={office.subject.x - 1.2} y1={office.subject.y} x2={office.subject.x + 1.2} y2={office.subject.y} />
+                  <line class="mark" x1={office.subject.x} y1={office.subject.y - 2} x2={office.subject.x} y2={office.subject.y + 2} />
+                  {/* How far right the words on the wall may reach. */}
+                  <line class="mark soft" x1={office.wall.head} y1="0" x2={office.wall.head} y2="46" />
+                  <line class="mark soft" x1={office.wall.arm} y1="46" x2={office.wall.arm} y2="100" />
+                  {square && <rect class="mark" x={square.x} y={square.y} width={square.w} height={square.h} />}
+                  {outline && <polygon class="mark soft" points={outline} />}
+                  {office.shelf && <rect class="mark" x={office.shelf.region.x} y={office.shelf.region.y} width={office.shelf.region.w} height={office.shelf.region.h} />}
+                  {office.props.map((p) => (
+                    <ellipse class="mark" cx={p.x} cy={p.y} rx={0.45} ry={0.45 * ratio} />
+                  ))}
+                </svg>
+                {office.props.map((p) => (
+                  <span class="tag" style={`left:${p.x}%;top:${p.y}%`}>
+                    {p.id} {p.x}, {p.y}
+                  </span>
+                ))}
+                <span class="tag" style={`left:${office.subject.x}%;top:${office.subject.y}%`}>subject</span>
+                <span class="tag" style={`left:${office.wall.head}%;top:4%`}>wall.head {office.wall.head}</span>
+                <span class="tag" style={`left:${office.wall.arm}%;top:96%`}>wall.arm {office.wall.arm}</span>
+                {square && <span class="tag" style={`left:${square.x}%;top:${square.y}%`}>face</span>}
+                {office.shelf && <span class="tag" style={`left:${office.shelf.region.x}%;top:${office.shelf.region.y}%`}>shelf.region</span>}
+              </>
+            ) : (
+              <>
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                  {books.map((b) => (
+                    <rect class="mark" x={b.box[0]} y={b.box[1]} width={b.box[2]} height={b.box[3]} />
+                  ))}
+                </svg>
+                {books.map((b, n) => (
+                  <span class="tag" style={`left:${b.box[0]}%;top:${b.box[1]! - 2 - (n % 2) * 3}%;transform:none`}>
+                    {b.title}
+                  </span>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      ))
+    }
+
+    <script is:inline define:vars={{ square, region: office.shelf?.region ?? null }}>
+      const readout = document.querySelector('[data-readout]');
+      const sheets = [...document.querySelectorAll('[data-sheet]')];
+      const one = (n) => (Math.round(n * 100) / 100).toFixed(2);
+      for (const input of document.querySelectorAll('input[name="view"]')) {
+        input.addEventListener('change', () => sheets.forEach((s) => (s.hidden = s.dataset.sheet !== input.value)));
+      }
+      document.querySelector('[data-marks]').addEventListener('change', (e) => {
+        for (const el of document.querySelectorAll('[data-marked]')) el.hidden = !e.target.checked;
+      });
+      /** Where the pointer is, in percent of the picture, and of the part of it it is over. */
+      function read(sheet, e) {
+        const r = sheet.querySelector('img').getBoundingClientRect();
+        const x = ((e.clientX - r.left) / r.width) * 100;
+        const y = ((e.clientY - r.top) / r.height) * 100;
+        let text = `x ${one(x)}  y ${one(y)}`;
+        if (sheet.dataset.kind === 'desk') {
+          for (const [name, box] of [['face', square], ['shelf.region', region]]) {
+            if (!box) continue;
+            const h = box.h;
+            if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + h) text += `   in ${name}: ${one(((x - box.x) / box.w) * 100)}, ${one(((y - box.y) / h) * 100)}`;
+          }
+        }
+        return { text, pair: `${one(x)}, ${one(y)}` };
+      }
+      for (const sheet of sheets) {
+        sheet.addEventListener('pointermove', (e) => (readout.textContent = read(sheet, e).text));
+        sheet.addEventListener('click', (e) => {
+          const { text, pair } = read(sheet, e);
+          navigator.clipboard?.writeText(pair).then(
+            () => (readout.textContent = `${text}   copied`),
+            () => {},
+          );
+        });
+      }
+    </script>
+  </body>
+</html>

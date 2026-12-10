@@ -1,0 +1,39 @@
+---
+/**
+ * What is behind a toy on its own page, so that it looks as it does opened in
+ * place on the home page: the same photograph, pushed in on the toy's place on
+ * the desk, blurred and darkened (global.css, .behind: what office.css does to
+ * the real one), and the same way back, "Back to my desk", here a link home.
+ *
+ * The page asks Base for `room` as well (dark, whatever the theme). When it is
+ * framed on the home page (html.embed) none of this shows: the room itself is
+ * behind it there, and the way back is the home page's.
+ */
+import { plate, plateSrcset, plateUrl, site } from '../lib/site';
+
+interface Props {
+  /** The toy's prop in site.yaml (office.props → id): where on the desk the picture is pushed in on. */
+  prop: string;
+}
+
+const { prop } = Astro.props;
+const at = site.office.props.find((p) => p.id === prop);
+const path = site.office.plates.day;
+const room = plate(path);
+// Blurred and twice its size: the narrowest file is more than enough.
+const sizes = '50vw';
+---
+
+<div class="behind" aria-hidden="true" style={`--ox:${at?.x ?? 50}%;--oy:${at?.y ?? 50}%;--ar:${(room.width / room.height).toFixed(4)};--sx:${site.office.subject.x / 100}`}>
+  <picture>
+    <source type="image/avif" srcset={plateSrcset(path, 'avif')} sizes={sizes} />
+    <source type="image/webp" srcset={plateSrcset(path, 'webp')} sizes={sizes} />
+    <img src={plateUrl(path, room.fallback, 'jpg')} alt="" width={room.width} height={room.height} decoding="async" />
+  </picture>
+</div>
+<a class="room-back over-room-back" href="/">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M19 12H5.5M11 6.5 5.5 12l5.5 5.5"></path>
+  </svg>
+  Back to my desk
+</a>
