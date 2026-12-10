@@ -95,7 +95,7 @@ function args(argv: string[]) {
 
 function run(cmd: string, argv: string[], env: Record<string, string> = {}) {
   const r = spawnSync(cmd, argv, { stdio: 'inherit', env: { ...process.env, ...env } });
-  if (r.status !== 0) throw new Error(`${cmd} ${argv.join(' ')} failed (exit ${r.status})`);
+  if (r.status !== 0) throw new Error(`${path.relative(ROOT, cmd) || cmd} stopped (exit ${r.status}), see above`);
 }
 
 const have = (cmd: string, argv = ['--version']) => spawnSync(cmd, argv, { stdio: 'ignore' }).status === 0;
@@ -293,64 +293,81 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   const t0 = Date.now();
-  if (plan.desk) {
-    log('\n── desk: you, at the desk');
-    const prompt = readFileSync(file(HERE, 'prompts/seat.txt'), 'utf8');
-    await edit(fal, prompt, [file(HERE, 'room/day.jpg'), ...(await photosFor(opts.photos))], day);
-    // A first look: is someone sitting where the page expects a face?
-    const m = measure(day);
-    if (m.subject.x < 48 || m.subject.x > 66 || m.subject.top < 12 || m.subject.bottom > 60) {
-      log(`  Careful: the face is at ${m.subject.x}% across and ${m.subject.top}–${m.subject.bottom}% down, not where the room expects it (about 57%, 23–48%).`);
-      log('  Have a look at persona/office/desk-day.jpg; --redo desk tries again.');
+  let at = '';
+  try {
+    if (plan.desk) {
+      at = 'desk';
+      log('\n── desk: you, at the desk');
+      const prompt = readFileSync(file(HERE, 'prompts/seat.txt'), 'utf8');
+      await edit(fal, prompt, [file(HERE, 'room/day.jpg'), ...(await photosFor(opts.photos))], day);
+      // A first look: is someone sitting where the page expects a face?
+      const m = measure(day);
+      if (m.subject.x < 48 || m.subject.x > 66 || m.subject.top < 12 || m.subject.bottom > 60) {
+        log(`  Careful: the face is at ${m.subject.x}% across and ${m.subject.top}–${m.subject.bottom}% down, not where the room expects it (about 57%, 23–48%).`);
+        log('  Have a look at persona/office/desk-day.jpg; --redo desk tries again.');
+      }
+      writeFileSync(stamp, JSON.stringify({ photos: photosHash, model: IMAGE_MODEL, at: new Date().toISOString() }) + '\n');
+      log('  → persona/office/desk-day.jpg');
     }
-    writeFileSync(stamp, JSON.stringify({ photos: photosHash, model: IMAGE_MODEL, at: new Date().toISOString() }) + '\n');
-    log('  → persona/office/desk-day.jpg');
-  }
-  if (plan.desk || plan.evening) {
-    log('\n── evening: the same photograph, relit');
-    await edit(fal, readFileSync(file(HERE, 'prompts/evening.txt'), 'utf8'), [day], evening);
-    log('  → persona/office/desk-evening.jpg');
-  }
-  let m: Measure | undefined = existsSync(file(STATE_DIR, 'measure.json')) ? JSON.parse(readFileSync(file(STATE_DIR, 'measure.json'), 'utf8')) : undefined;
-  if (plan.desk || plan.evening || plan.measure || !m) {
-    log('\n── measure: where you are in the photograph');
-    m = measure(day);
-    writeFileSync(file(STATE_DIR, 'measure.json'), JSON.stringify(m, null, 1) + '\n');
-    writeMeasure(m);
-    log(`  your face's square ${m.crop.join(', ')}; written into persona/site.yaml → office (a picture of it: scripts/setup/.state/measure.png)`);
-  }
-  if (plan.plates) {
-    log('\n── plates: the photographs, in every size');
-    run('node', [file(ROOT, 'scripts/office/build-plates.mjs')]);
-  }
-  if (plan.face) {
-    log('\n── face: your face, alive (evening, then day)');
-    const crop = m.crop.join(',');
-    run(file(ROOT, 'scripts/face/run.sh'), ['--photo', evening, '--crop', crop, '--out', file(ROOT, 'public/face-evening')]);
-    run(file(ROOT, 'scripts/face/run.sh'), ['--photo', day, '--crop', crop]);
-  }
-  if (plan.video) {
-    log('\n── video: the video face');
-    const avatar = file(ROOT, 'public/avatar');
-    mkdirSync(avatar, { recursive: true });
-    const [x, y, side] = m.videoCrop;
-    for (const [l, photo] of [['day', day], ['evening', evening]] as const) {
-      await sharp(photo).extract({ left: x, top: y, width: side, height: side }).resize(1200, 1200).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toFile(file(avatar, `still-${l}.jpg`));
-      run('node', [file(ROOT, 'scripts/video-face/run.mjs'), file(ROOT, 'scripts/video-face/prerender.ts'), 'idle', l], { AVATAR_STILLS_DIR: avatar });
+    if (plan.desk || plan.evening) {
+      at = 'evening';
+      log('\n── evening: the same photograph, relit');
+      await edit(fal, readFileSync(file(HERE, 'prompts/evening.txt'), 'utf8'), [day], evening);
+      log('  → persona/office/desk-evening.jpg');
     }
-  }
-  if (plan.answers) {
-    log('\n── answers: in your voice, with your face');
-    run('node', [file(ROOT, 'scripts/talk/run.mjs'), file(ROOT, 'scripts/talk/answers.ts'), ...(opts.redo.has('answers') ? ['--force'] : [])], { AVATAR_STILLS_DIR: file(ROOT, 'public/avatar') });
-  }
-  if (plan.images) {
-    log('\n── images: the link preview and your portrait');
-    const meta = await sharp(day).metadata();
-    const h = Math.round((meta.width! * 630) / 1200);
-    await sharp(day).extract({ left: 0, top: Math.round((meta.height! - h) / 2), width: meta.width!, height: h }).resize(1200, 630).jpeg({ quality: 85 }).toFile(file(ROOT, 'public/og.jpg'));
-    const [x, y, side] = m.videoCrop;
-    await sharp(day).extract({ left: x, top: y, width: side, height: side }).resize(800, 800).jpeg({ quality: 88 }).toFile(file(ROOT, 'public/me.jpg'));
-    log('  → public/og.jpg, public/me.jpg');
+    let m: Measure | undefined = existsSync(file(STATE_DIR, 'measure.json')) ? JSON.parse(readFileSync(file(STATE_DIR, 'measure.json'), 'utf8')) : undefined;
+    if (plan.desk || plan.evening || plan.measure || !m) {
+      at = 'measure';
+      log('\n── measure: where you are in the photograph');
+      m = measure(day);
+      writeFileSync(file(STATE_DIR, 'measure.json'), JSON.stringify(m, null, 1) + '\n');
+      writeMeasure(m);
+      log(`  your face's square ${m.crop.join(', ')}; written into persona/site.yaml → office (a picture of it: scripts/setup/.state/measure.png)`);
+    }
+    if (plan.plates) {
+      at = 'plates';
+      log('\n── plates: the photographs, in every size');
+      run('node', [file(ROOT, 'scripts/office/build-plates.mjs')]);
+    }
+    if (plan.face) {
+      at = 'face';
+      log('\n── face: your face, alive (evening, then day)');
+      const crop = m.crop.join(',');
+      run(file(ROOT, 'scripts/face/run.sh'), ['--photo', evening, '--crop', crop, '--out', file(ROOT, 'public/face-evening')]);
+      run(file(ROOT, 'scripts/face/run.sh'), ['--photo', day, '--crop', crop]);
+    }
+    if (plan.video) {
+      at = 'video';
+      log('\n── video: the video face');
+      const avatar = file(ROOT, 'public/avatar');
+      mkdirSync(avatar, { recursive: true });
+      const [x, y, side] = m.videoCrop;
+      for (const [l, photo] of [['day', day], ['evening', evening]] as const) {
+        await sharp(photo).extract({ left: x, top: y, width: side, height: side }).resize(1200, 1200).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toFile(file(avatar, `still-${l}.jpg`));
+        run('node', [file(ROOT, 'scripts/video-face/run.mjs'), file(ROOT, 'scripts/video-face/prerender.ts'), 'idle', l], { AVATAR_STILLS_DIR: avatar });
+      }
+    }
+    if (plan.answers) {
+      at = 'answers';
+      log('\n── answers: in your voice, with your face');
+      run('node', [file(ROOT, 'scripts/talk/run.mjs'), file(ROOT, 'scripts/talk/answers.ts'), ...(opts.redo.has('answers') ? ['--force'] : [])], { AVATAR_STILLS_DIR: file(ROOT, 'public/avatar') });
+    }
+    if (plan.images) {
+      at = 'images';
+      log('\n── images: the link preview and your portrait');
+      const meta = await sharp(day).metadata();
+      const h = Math.round((meta.width! * 630) / 1200);
+      await sharp(day).extract({ left: 0, top: Math.round((meta.height! - h) / 2), width: meta.width!, height: h }).resize(1200, 630).jpeg({ quality: 85 }).toFile(file(ROOT, 'public/og.jpg'));
+      const [x, y, side] = m.videoCrop;
+      await sharp(day).extract({ left: x, top: y, width: side, height: side }).resize(800, 800).jpeg({ quality: 88 }).toFile(file(ROOT, 'public/me.jpg'));
+      log('  → public/og.jpg, public/me.jpg');
+    }
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    log(`\nStopped at ${at}: ${why.split('\n')[0]}`);
+    if (/balance|locked/i.test(why)) log('Your fal balance looks empty: top up at fal.ai/dashboard/billing.');
+    log('Run the same command again once that’s sorted: what’s done is kept, and it carries on from there.');
+    return 1;
   }
 
   const faceMade = done(file(ROOT, 'public/face/manifest.json')) && done(file(ROOT, 'public/face-evening/manifest.json'));

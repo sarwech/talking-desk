@@ -25,6 +25,10 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+class Refused(RuntimeError):
+    """fal turned the key away (no balance, a locked account, a bad key): every other call would be too."""
+
+
 def _request(url: str, *, method="GET", body: bytes | None = None, headers=None, timeout=60, tries=5) -> bytes:
     last: Exception | None = None
     for attempt in range(tries):
@@ -33,7 +37,14 @@ def _request(url: str, *, method="GET", body: bytes | None = None, headers=None,
             with urllib.request.urlopen(req, timeout=timeout) as res:
                 return res.read()
         except urllib.error.HTTPError as err:
-            # 4xx is our mistake (bad params, bad key): retrying would only cost money.
+            if err.code in (401, 403):
+                detail = err.read()[:300].decode("utf8", "replace")
+                try:
+                    detail = json.loads(detail).get("detail", detail)
+                except ValueError:
+                    pass
+                raise Refused(str(detail)) from None
+            # Other 4xx are our mistake (bad params): retrying would only cost money.
             if err.code < 500 and err.code not in (408, 429):
                 raise RuntimeError(f"{method} {url.split('?')[0]} -> HTTP {err.code}: {err.read()[:300]!r}") from None
             last = err
@@ -182,6 +193,10 @@ class Fal:
                     for other in futures:
                         other.cancel()
                     raise SystemExit(f"Stopped: {err}. Frames so far are kept; raise --budget to continue.")
+                except Refused as err:
+                    for other in futures:
+                        other.cancel()
+                    raise SystemExit(f"fal said no: {err}\nFrames so far are kept; run again once that's sorted.")
                 except Exception as err:  # keep going: the run is resumable
                     failed.append(name)
                     log(f"  [{i}/{len(todo)}] {name}  FAILED: {str(err)[:200]}")
