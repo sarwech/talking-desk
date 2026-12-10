@@ -56,13 +56,17 @@ Talk is on.
 
 It tells you what it'll cost and asks first. About $6 on [fal](https://fal.ai) and a few cents of ElevenLabs, once. Each extra answer is about $1 more.
 
-Photos that work best: you facing the camera, good light, head and shoulders in.
+Photos that work best: facing the camera, mouth closed, head and shoulders, good light. Two or three help it get you right.
+
+If it stops halfway (out of credit, say), run it again. It carries on where it left off.
 
 Not happy with one bit? Redo just that:
 
 ```bash
-npm run setup -- --redo desk
+npm run setup -- --redo answers
 ```
+
+Redoing the desk redoes everything after it too.
 
 Needs Node 22+, Python 3.12+ and ffmpeg.
 

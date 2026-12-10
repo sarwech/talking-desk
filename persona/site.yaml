@@ -433,10 +433,10 @@ talk:
     - q: How did you get into this?
       a: >-
         I started by making websites for friends, and never really stopped.
-    - q: Are you really me?
+    - q: Is this really you?
       a: >-
-        No, I'm an AI version of me, with a clone of my voice. The real one
-        reads their email.
+        Not quite. I'm an AI version of me, with a clone of my voice. The real
+        me reads the journal, so leave a note.
   # Tappable questions for live answers (up to 4). They show in the chat until
   # the first question is asked (the prompt box itself is one slim line).
   suggestions:
