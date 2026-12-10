@@ -16,6 +16,11 @@
  * (no WebGL), and there are no console errors or CSP violations. Screenshots
  * (desktop and iPhone 13, light and dark) and, with --video, a recording of
  * tuning go to --out.
+ *
+ * --offline: nothing outside this machine is reached. The server's requests go to a dead proxy and
+ * the browser's are refused, so every station is off air: the dial, the static, the keys, the list
+ * and the pages are still checked, and each check that needs a real feed or a real episode playing
+ * says SKIP. (npm run test:e2e runs it this way; E2E_ONLINE=1 runs it against the real feeds.)
  */
 import { spawn } from 'node:child_process';
 import { mkdir, readdir, rename } from 'node:fs/promises';
@@ -35,14 +40,26 @@ const { values: args } = parseArgs({
     base: { type: 'string' },
     out: { type: 'string', default: path.join(ROOT, 'test-results/radio-e2e') },
     video: { type: 'boolean', default: false },
+    offline: { type: 'boolean', default: false },
   },
 });
+const OFFLINE = args.offline;
 
 const BASE = args.base ?? `http://127.0.0.1:${args.port}`;
 const results = [];
 function check(name, ok, detail = '') {
   results.push({ name, ok });
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+}
+/** A check that can't be made here, and why. */
+function skip(name, why) {
+  console.log(`SKIP  ${name}  (${why})`);
+}
+const NO_FEEDS = 'offline: no real podcast feed or episode is reached (E2E_ONLINE=1, or run without --offline)';
+/** A check that needs the real feeds: made online, skipped offline. */
+function online(name, ok, detail = '') {
+  if (OFFLINE) skip(name, NO_FEEDS);
+  else check(name, typeof ok === 'function' ? ok() : ok, detail);
 }
 
 async function startServer() {
@@ -55,6 +72,8 @@ async function startServer() {
     env: {
       ...env,
       NODE_USE_ENV_PROXY: '1',
+      // Offline: every request the server makes outside goes to a proxy that isn't there.
+      ...(OFFLINE ? { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', http_proxy: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' } : {}),
       NODE_ENV: 'production',
       ASTRO_NODE_AUTOSTART: 'disabled',
       // The site itself, whatever teaser.json says: these checks are of what is behind the curtain.
@@ -68,7 +87,8 @@ async function startServer() {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stdout.on('data', (d) => /feed_failed|artwork_failed/.test(String(d)) && process.stdout.write(`server: ${d}`));
+  // Offline every feed fails, as it should: nothing to report then.
+  child.stdout.on('data', (d) => !OFFLINE && /feed_failed|artwork_failed/.test(String(d)) && process.stdout.write(`server: ${d}`));
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch(`${BASE}/healthz`)).ok) return child;
@@ -84,7 +104,7 @@ async function startServer() {
 const server = args.base ? null : await startServer();
 await mkdir(args.out, { recursive: true });
 
-const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+const proxy = OFFLINE ? undefined : process.env.HTTPS_PROXY || process.env.https_proxy;
 const browser = await chromium.launch({
   env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k))),
   ...(proxy ? { proxy: { server: proxy, bypass: '127.0.0.1,localhost' } } : {}),
@@ -112,8 +132,18 @@ function tapAudio() {
 
 async function newPage(opts = {}, { webgl = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, ...opts });
-  const page = await context.newPage();
   const errors = [];
+  // Offline: the browser reaches nothing outside this server (and anything it asks for is a failure).
+  if (OFFLINE) {
+    await context.route(
+      (url) => !url.href.startsWith(BASE) && /^https?:$/.test(url.protocol),
+      (route) => {
+        errors.push(`asked for ${route.request().url()} offline`);
+        return route.abort();
+      },
+    );
+  }
+  const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => {
     if (m.type() === 'error' || /Content Security Policy/i.test(m.text())) errors.push(m.text());
@@ -183,11 +213,12 @@ try {
   const { stations } = await res.json();
   const withEp = stations.filter((s) => s.episode);
   check('API lists 14 stations', res.ok && stations.length === 14, `${Date.now() - apiStart} ms`);
-  check('feeds give real episodes', withEp.length >= 12, `${withEp.length}/14: missing ${stations.filter((s) => !s.episode).map((s) => s.id).join(', ') || 'none'}`);
-  check('every audio URL is https', withEp.every((s) => s.episode.audio.startsWith('https://')));
-  check('artwork from Apple', stations.filter((s) => s.artwork?.includes('mzstatic.com')).length >= 12);
+  if (OFFLINE) check('offline, every station is off air (no feed was reached)', withEp.length === 0 && stations.every((s) => !s.artwork), `${withEp.length} with an episode`);
+  online('feeds give real episodes', withEp.length >= 12, `${withEp.length}/14: missing ${stations.filter((s) => !s.episode).map((s) => s.id).join(', ') || 'none'}`);
+  online('every audio URL is https', withEp.every((s) => s.episode.audio.startsWith('https://')));
+  online('artwork from Apple', stations.filter((s) => s.artwork?.includes('mzstatic.com')).length >= 12);
   const serial = stations.find((s) => s.id === 'serial');
-  check('Serial plays season 1, episode 1', /S01\b.*Ep\. ?1:/.test(serial?.episode?.title ?? ''), serial?.episode?.title);
+  online('Serial plays season 1, episode 1', /S01\b.*Ep\. ?1:/.test(serial?.episode?.title ?? ''), serial?.episode?.title);
   const byId = Object.fromEntries(stations.map((s) => [s.id, s]));
 
   // ── Desktop, 3D ────────────────────────────────────────────────────────────
@@ -202,12 +233,14 @@ try {
   await page.locator('[data-power-btn]').evaluate((el) => el.click()); // hidden behind the 3D set
   let r = await radio(page);
   check('switching on tunes to the first station', r.power === 'on' && r.station === 'napkin-math', r.station);
-  await page.waitForFunction(() => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src.startsWith('https:')), null, { timeout: 5000 });
-  r = await radio(page);
-  check('audio gets the real episode URL', r.src === byId['napkin-math'].episode.audio, r.src);
-  check('the episode plays (currentTime advances)', await advances(page));
-  const onStation = await loudness(page, 1500);
-  check('sound comes out on a station', onStation > 0.005, onStation.toFixed(4));
+  if (!OFFLINE) {
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src.startsWith('https:')), null, { timeout: 5000 });
+    r = await radio(page);
+  }
+  online('audio gets the real episode URL', () => r.src === byId['napkin-math'].episode.audio, r.src);
+  online('the episode plays (currentTime advances)', !OFFLINE && (await advances(page)));
+  const onStation = OFFLINE ? 0 : await loudness(page, 1500);
+  online('sound comes out on a station', onStation > 0.005, onStation.toFixed(4));
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(args.out, 'desktop-light-on.png') });
 
@@ -216,10 +249,10 @@ try {
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => document.querySelector('[data-radio]').dataset.station === 'startalk', null, { timeout: 5000 });
   check('ArrowRight tunes to the next station', true);
-  await page.waitForFunction((u) => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src === u), byId.startalk.episode.audio, { timeout: 8000 }).catch(() => {});
+  if (!OFFLINE) await page.waitForFunction((u) => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src === u), byId.startalk.episode.audio, { timeout: 8000 }).catch(() => {});
   r = await radio(page);
-  check('…and loads its episode', r.src === byId.startalk.episode.audio, r.src.slice(0, 80));
-  check('a host without CORS headers still plays', await advances(page, 1.5), `element: ${(await radio(page)).kind}`);
+  online('…and loads its episode', () => r.src === byId.startalk.episode.audio, r.src.slice(0, 80));
+  online('a host without CORS headers still plays', !OFFLINE && (await advances(page, 1.5)), `element: ${(await radio(page)).kind}`);
   check('the stage reports the station to screen readers', /StarTalk/.test((await page.locator('[data-stage]').getAttribute('aria-valuetext')) ?? ''));
 
   // Between stations: static.
@@ -254,7 +287,7 @@ try {
   if (r.station && byId[r.station].episode) {
     await page.waitForFunction((u) => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src === u && !a.paused), byId[r.station].episode.audio, { timeout: 8000 }).catch(() => {});
     check('…and plays that station', (await radio(page)).src === byId[r.station].episode.audio && (await advances(page, 1)));
-  }
+  } else if (OFFLINE) skip('…and plays that station', NO_FEEDS);
 
   // Scroll wheel tunes too.
   const wheelFrom = (await radio(page)).freq;
@@ -266,9 +299,10 @@ try {
   // Tapping a station in the list.
   await page.locator('[data-id="serial"]').evaluate((el) => el.click());
   await page.waitForFunction(() => document.querySelector('[data-radio]').dataset.station === 'serial', null, { timeout: 8000 });
-  await page.waitForFunction((u) => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src === u), serial.episode.audio, { timeout: 8000 }).catch(() => {});
-  check('the station list tunes the radio', (await radio(page)).src === serial.episode.audio);
-  check('Serial S1E1 plays', await advances(page, 1));
+  if (!OFFLINE) await page.waitForFunction((u) => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src === u), serial.episode.audio, { timeout: 8000 }).catch(() => {});
+  // Offline the station is tuned (just waited for) but has nothing to play.
+  online('the station list tunes the radio', !OFFLINE && (await radio(page)).src === serial.episode.audio);
+  online('Serial S1E1 plays', !OFFLINE && (await advances(page, 1)));
   check('the chip shows it is current', (await page.locator('[data-id="serial"]').getAttribute('aria-current')) === 'true');
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(args.out, 'desktop-light-serial.png') });
@@ -303,7 +337,7 @@ try {
     await p.page.waitForSelector('[data-radio][data-mode="3d"][data-loaded]', { timeout: 20_000 });
     await p.page.locator('[data-id="acquired"]').evaluate((el) => el.click()); // the list is hidden behind the 3D set
     await p.page.waitForFunction(() => document.querySelector('[data-radio]').dataset.station === 'acquired', null, { timeout: 8000 });
-    check(`iPhone (${scheme}): a tap switches on and plays`, await advances(p.page, 1));
+    online(`iPhone (${scheme}): a tap switches on and plays`, !OFFLINE && (await advances(p.page, 1)));
     const fits = await p.page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
     check(`iPhone (${scheme}): the radio fits one screen, no scrolling`, fits);
     await p.page.waitForTimeout(800);
@@ -320,9 +354,9 @@ try {
     await p.page.waitForSelector('[data-radio][data-mode="list"][data-loaded]', { timeout: 20_000 });
     check('without WebGL the station list takes over', !(await p.page.locator('[data-stage]').isVisible()));
     await p.page.locator('[data-id="founders"]').evaluate((el) => el.click());
-    await p.page.waitForFunction((u) => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src === u), byId.founders.episode.audio, { timeout: 8000 }).catch(() => {});
-    check('a list button plays its station', (await radio(p.page)).src === byId.founders.episode.audio && (await advances(p.page, 1)));
-    check('the episode title is listed', ((await p.page.locator('[data-id="founders"] [data-ep]').textContent()) ?? '').includes(byId.founders.episode.title.slice(0, 20)));
+    if (!OFFLINE) await p.page.waitForFunction((u) => [...document.querySelectorAll('[data-radio-audio]')].some((a) => a.src === u), byId.founders.episode.audio, { timeout: 8000 }).catch(() => {});
+    online('a list button plays its station', !OFFLINE && (await radio(p.page)).src === byId.founders.episode.audio && (await advances(p.page, 1)));
+    online('the episode title is listed', !OFFLINE && ((await p.page.locator('[data-id="founders"] [data-ep]').textContent()) ?? '').includes(byId.founders.episode.title.slice(0, 20)));
     await p.page.screenshot({ path: path.join(args.out, 'desktop-light-list.png'), fullPage: true });
     check('no console errors (list)', p.errors.length === 0, p.errors.join(' | '));
     await p.context.close();

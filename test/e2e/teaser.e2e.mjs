@@ -28,6 +28,7 @@
  * Exits non-zero if any check fails.
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -60,6 +61,12 @@ function check(name, ok, detail = '') {
   if (!ok) failed++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 }
+/** A check that can't be made with this build, and why. */
+function skip(name, why) {
+  console.log(`SKIP  ${name}  (${why})`);
+}
+/** His portrait (public/me.jpg): the template doesn't ship one. */
+const PORTRAIT = existsSync(path.join(DIR, 'dist/client/me.jpg'));
 
 // ── Server ───────────────────────────────────────────────────────────────────
 
@@ -342,8 +349,9 @@ async function up(browser) {
   const html = await front.text();
   check('up: with the curtain up, the front door is the site itself, for anyone', front.status === 200 && /data-stage/.test(html) && !html.includes('soon-pane'), String(front.status));
   const others = [];
-  for (const url of ['/about/', '/fun/journal/', '/rss.xml', '/me.jpg', '/api/journal/entries/']) others.push({ url, status: (await ask(url)).status });
+  for (const url of ['/about/', '/fun/journal/', '/rss.xml', ...(PORTRAIT ? ['/me.jpg'] : []), '/api/journal/entries/']) others.push({ url, status: (await ask(url)).status });
   check('up: and so is everything else: pages, files, the API', others.every((o) => o.status === 200), JSON.stringify(others));
+  if (!PORTRAIT) skip('up: his portrait (/me.jpg) is served too', 'no public/me.jpg in this build');
   const keyed = await ask(`/?preview=${KEY}`);
   check('up: a key in the address is nothing then: no cookie, no detour', keyed.status === 200 && !keyed.headers.get('set-cookie'));
   const soon = await ask('/soon/');

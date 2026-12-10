@@ -79,9 +79,25 @@ function check(name, ok, detail = '') {
 // ── Fake-microphone files ────────────────────────────────────────────────────
 
 const RATE = 16_000;
-/** The fixture is 0.5 s of silence, the question, 3 s of silence (16-bit mono PCM at 16 kHz). */
+/**
+ * The fixture is the question, spoken (16-bit mono PCM at 16 kHz), with a little silence around it,
+ * however much: the samples of its data chunk (whatever chunks come before it), from the first 20 ms
+ * that are clearly heard to the last.
+ */
 const fixture = await readFile(new URL('../fixtures/talk/question.wav', import.meta.url));
-const spoken = fixture.subarray(44 + 0.5 * RATE * 2, fixture.length - 3 * RATE * 2);
+const spoken = (() => {
+  let at = 12;
+  while (at + 8 <= fixture.length && fixture.toString('ascii', at, at + 4) !== 'data') at += 8 + fixture.readUInt32LE(at + 4) + (fixture.readUInt32LE(at + 4) & 1);
+  const pcm = fixture.subarray(at + 8, Math.min(fixture.length, at + 8 + fixture.readUInt32LE(at + 4)));
+  const frame = (RATE / 50) * 2;
+  const heard = [];
+  for (let i = 0; i + frame <= pcm.length; i += frame) {
+    let sum = 0;
+    for (let j = i; j < i + frame; j += 2) sum += (pcm.readInt16LE(j) / 32768) ** 2;
+    if (Math.sqrt(sum / (frame / 2)) > 0.01) heard.push(i);
+  }
+  return pcm.subarray(heard[0], heard.at(-1) + frame);
+})();
 const SPOKEN_S = spoken.length / 2 / RATE;
 const silence = (seconds) => Buffer.alloc(Math.round(seconds * RATE) * 2);
 
